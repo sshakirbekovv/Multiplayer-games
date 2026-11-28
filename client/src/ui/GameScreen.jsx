@@ -88,21 +88,61 @@ function Results({ conn }) {
   );
 }
 
+function FullscreenButton() {
+  const [on, setOn] = useState(!!document.fullscreenElement);
+  useEffect(() => {
+    const f = () => setOn(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', f);
+    return () => document.removeEventListener('fullscreenchange', f);
+  }, []);
+  if (!document.fullscreenEnabled) return null;
+  const toggle = () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+      return;
+    }
+    document.documentElement
+      .requestFullscreen()
+      .then(() => {
+        // Phones: prefer landscape where the browser allows it.
+        const o = window.screen && window.screen.orientation;
+        if (o && o.lock) o.lock('landscape').catch(() => {});
+      })
+      .catch(() => {});
+  };
+  return (
+    <button type="button" className="btn btn-ghost btn-small" onClick={toggle} aria-pressed={on}>
+      {on ? 'Свернуть' : 'Во весь экран'}
+    </button>
+  );
+}
+
 export default function GameScreen({ conn, onLeave }) {
   const coarse = useCoarse();
   const L = conn.lobby;
+  const exit = (
+    <button type="button" className="btn btn-ghost btn-small" onClick={onLeave}>
+      Выйти
+    </button>
+  );
+  const playing = L.phase === 'playing';
   return (
-    <div className="screen game">
+    <div className={`screen game${coarse ? ' touch-mode' : ''}${playing ? ' playing' : ''}`}>
       <GameCanvas conn={conn} game={L.game} />
       <div className="game-bar">
-        <button type="button" className="btn btn-ghost btn-small" onClick={onLeave}>
-          Выйти
-        </button>
+        {exit}
         {conn.mode !== 'local' && <span className="hint room-chip">Комната {L.code}</span>}
+        <FullscreenButton />
         <MuteButton />
       </div>
       {coarse && <p className="rotate-hint">Поверни телефон горизонтально: так экран больше</p>}
-      {coarse && L.phase === 'playing' && <TouchControls game={L.game} />}
+      {coarse && playing && (
+        <TouchControls game={L.game}>
+          {exit}
+          <FullscreenButton />
+          <MuteButton />
+        </TouchControls>
+      )}
       {L.phase === 'results' && <Results conn={conn} />}
     </div>
   );

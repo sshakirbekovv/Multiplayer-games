@@ -8,7 +8,9 @@ const SERVER_URL = import.meta.env.VITE_SERVER_URL || undefined; // same origin 
 let shared = null;
 function socket() {
   if (!shared) {
-    shared = io(SERVER_URL, { transports: ['websocket', 'polling'], autoConnect: true });
+    // Default transports: start with HTTP long-polling, upgrade to WebSocket when
+    // the network allows it. Works even where WebSockets are blocked.
+    shared = io(SERVER_URL, { autoConnect: true });
   }
   return shared;
 }

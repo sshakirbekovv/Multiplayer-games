@@ -393,6 +393,41 @@ b {
   font-size: var(--step--1);
 }
 
+.phone {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  background: var(--night-2);
+  border: 2px solid var(--line);
+  border-left: 4px solid var(--gold);
+  padding: 14px 16px;
+  min-width: 0;
+}
+.qr {
+  flex: none;
+  width: 132px;
+  height: 132px;
+  image-rendering: pixelated;
+  background: var(--ink);
+}
+.phone-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.phone-text p {
+  margin: 0;
+  max-width: 70ch;
+}
+.lan-url {
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  color: var(--gold);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 /* ---------- lobby ---------- */
 .lobby-top {
   display: flex;
@@ -723,6 +758,47 @@ b {
 .touch-btn:active {
   background: rgba(255, 224, 138, 0.35);
 }
+/* Touch screens: the arena sits above a control strip so thumbs never
+   cover the fighters or cars. */
+.touch-mode .game-canvas {
+  height: calc(100% - 78px - env(safe-area-inset-bottom, 0px));
+}
+.touch-mode .touch {
+  padding-top: 8px;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+}
+.touch-mode .touch-btn {
+  height: 56px;
+  min-width: 56px;
+}
+.touch-mid {
+  display: none;
+}
+@media (orientation: landscape) {
+  .touch-mode.playing .game-bar,
+  .touch-mode .rotate-hint {
+    display: none;
+  }
+  .touch-mid {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px;
+    pointer-events: auto;
+  }
+  .touch-mid .btn {
+    font-size: 0.5rem;
+    padding: 7px;
+  }
+  .touch-mode .touch-actions {
+    flex-wrap: nowrap;
+    max-width: none;
+  }
+}
 
 .rotate-hint {
   display: none;
@@ -742,6 +818,10 @@ b {
 }
 
 @media (max-width: 760px) {
+  .phone {
+    flex-direction: column;
+    align-items: flex-start;
+  }
   .online,
   .lobby-grid {
     grid-template-columns: minmax(0, 1fr);

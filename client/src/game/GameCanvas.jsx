@@ -51,7 +51,8 @@ export default function GameCanvas({ conn, game }) {
       g.fillStyle = '#0c0a1a';
       g.fillRect(0, 0, W, H);
       let S = Math.min(W / renderer.lw, H / renderer.lh);
-      if (S >= 3) S = Math.floor(S);
+      // Crisp integer scaling only when it costs little screen space.
+      if (S >= 3 && Math.floor(S) / S > 0.9) S = Math.floor(S);
       const ox = Math.floor((W - renderer.lw * S) / 2);
       const oy = Math.floor((H - renderer.lh * S) / 2);
       g.imageSmoothingEnabled = false;

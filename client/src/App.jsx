@@ -112,7 +112,8 @@ export default function App() {
   }, [conn]);
 
   if (!conn) {
-    return <Menu name={name} setName={setName} onStart={start} online={online} notice={notice} watchRooms={watchRooms} />;
+    const desktop = typeof window !== 'undefined' && window.matchMedia ? !window.matchMedia('(pointer: coarse)').matches : true;
+    return <Menu name={name} setName={setName} onStart={start} online={online} notice={notice} watchRooms={watchRooms} showPhone={!useClaude && desktop} />;
   }
   const L = conn.lobby;
   if (!L || L.phase === 'lobby') return <Lobby conn={conn} onLeave={leave} />;

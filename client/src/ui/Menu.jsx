@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import Preview from './Preview.jsx';
 import { MuteButton } from './bits.jsx';
+import PhonePanel from './PhonePanel.jsx';
 
 const GAME_TITLE = { duel: 'Повелители стихий', race: 'Пиксельные гонки' };
 
-export default function Menu({ name, setName, onStart, online, notice, watchRooms }) {
+export default function Menu({ name, setName, onStart, online, notice, watchRooms, showPhone }) {
   const [code, setCode] = useState('');
   const [rooms, setRooms] = useState({ ok: true, rooms: [], loading: true });
 
@@ -94,6 +95,8 @@ export default function Menu({ name, setName, onStart, online, notice, watchRoom
           </div>
         </article>
       </section>
+
+      {showPhone && <PhonePanel />}
 
       <section className="online" aria-label="Онлайн">
         <form

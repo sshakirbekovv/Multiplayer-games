@@ -20,7 +20,11 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 5173,
-      proxy: { '/socket.io': { target: 'http://localhost:3001', ws: true } },
+      host: true, // reachable from a phone on the same Wi-Fi
+      proxy: {
+        '/socket.io': { target: 'http://localhost:3001', ws: true },
+        '/api': { target: 'http://localhost:3001' },
+      },
     },
     build: artifact
       ? {

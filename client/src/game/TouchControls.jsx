@@ -29,7 +29,7 @@ const LAYOUTS = {
   },
 };
 
-export default function TouchControls({ game }) {
+export default function TouchControls({ game, children }) {
   const active = useRef(new Map());
   useEffect(() => () => setTouchBits(0), []);
 
@@ -56,15 +56,16 @@ export default function TouchControls({ game }) {
   });
   const L = LAYOUTS[game] || LAYOUTS.duel;
   return (
-    <div className="touch" aria-hidden="true">
-      <div className="touch-pad">
+    <div className="touch">
+      <div className="touch-pad" aria-hidden="true">
         {L.left.map((b) => (
           <button key={b.label} type="button" className="touch-btn" {...handlers(b.bit)}>
             {b.label}
           </button>
         ))}
       </div>
-      <div className="touch-pad touch-actions">
+      <div className="touch-mid">{children}</div>
+      <div className="touch-pad touch-actions" aria-hidden="true">
         {L.right.map((b) => (
           <button key={b.label} type="button" className="touch-btn" {...handlers(b.bit)}>
             {b.label}

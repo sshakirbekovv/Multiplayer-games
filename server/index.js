@@ -5,11 +5,14 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import { Server } from 'socket.io';
+import QRCode from 'qrcode';
 import { RoomCore, makeRoomCode, cleanName, GAMES } from '../shared/room.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3001;
+const HOST = process.env.HOST || '0.0.0.0'; // all interfaces: phones on the same Wi-Fi can connect
 const CLIENT_DIST = path.resolve(__dirname, '../client/dist');
 const TICK_HZ = 60;
 const SNAPSHOT_HZ = 30;
@@ -26,6 +29,39 @@ const io = new Server(http, {
 const rooms = new Map();
 
 app.get('/health', (_req, res) => res.json({ ok: true, rooms: rooms.size, players: io.engine.clientsCount }));
+
+// Local network addresses of this computer, best guess first. Virtual
+// adapters (VirtualBox, WSL, Docker, VPN) are pushed to the end.
+function lanAddresses() {
+  const out = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if (a.family !== 'IPv4' && a.family !== 4) continue;
+      if (a.internal || a.address.startsWith('169.254.')) continue;
+      const virtual = /vethernet|virtual|vbox|vmware|docker|wsl|tailscale|zerotier|hyper-v|loopback|br-|veth/i.test(name) || a.address.startsWith('192.168.56.');
+      let score = virtual ? 10 : 0;
+      if (a.address.startsWith('192.168.')) score += 0;
+      else if (a.address.startsWith('10.')) score += 1;
+      else if (/^172\.(1[6-9]|2\d|3[01])\./.test(a.address)) score += 2;
+      else score += 3;
+      out.push({ address: a.address, name, score });
+    }
+  }
+  return out.sort((x, y) => x.score - y.score).map((x) => x.address);
+}
+
+app.get('/api/lan', (_req, res) => res.json({ ips: lanAddresses(), port: PORT }));
+
+app.get('/api/qr', async (req, res) => {
+  const u = String(req.query.u || '');
+  if (!/^https?:\/\/[\w.:-]{3,80}\/?$/.test(u)) return res.status(400).send('bad url');
+  try {
+    const svg = await QRCode.toString(u, { type: 'svg', margin: 1, color: { dark: '#151229', light: '#f4ead7' } });
+    res.type('image/svg+xml').set('Cache-Control', 'no-store').send(svg);
+  } catch {
+    res.status(500).send('qr error');
+  }
+});
 
 if (fs.existsSync(CLIENT_DIST)) {
   app.use(express.static(CLIENT_DIST, { index: false, maxAge: '1h' }));
@@ -167,6 +203,25 @@ setInterval(() => {
   io.emit('rooms', publicRooms());
 }, 1000);
 
-http.listen(PORT, () => {
-  console.log(`Pixel Arena server on http://localhost:${PORT}`);
+http.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`Порт ${PORT} уже занят. Закрой другую копию игры или запусти с другим портом: PORT=3002 npm start`);
+    process.exit(1);
+  }
+  throw err;
+});
+
+http.listen(PORT, HOST, () => {
+  const ips = lanAddresses();
+  console.log('');
+  console.log('  Пиксель-Арена запущена');
+  console.log(`  На этом компьютере:   http://localhost:${PORT}`);
+  if (ips.length) {
+    console.log(`  С телефона (та же Wi-Fi сеть): http://${ips[0]}:${PORT}`);
+    for (const ip of ips.slice(1)) console.log(`                         или http://${ip}:${PORT}`);
+  } else {
+    console.log('  Локальная сеть не найдена: подключи компьютер к Wi-Fi, чтобы играть с телефона.');
+  }
+  if (!fs.existsSync(CLIENT_DIST)) console.log('  Клиент не собран: выполни npm run build');
+  console.log('');
 });
