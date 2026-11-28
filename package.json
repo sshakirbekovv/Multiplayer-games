@@ -1,0 +1,24 @@
+{
+  "name": "pixel-arena",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pixel Arena: elemental 1v1 duels and multiplayer pixel racing (React + Node.js + Socket.io)",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "build:artifact": "npm run build:artifact -w client",
+    "start": "npm start -w server",
+    "test": "node scripts/sim-test.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "9.1.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
