@@ -3,6 +3,7 @@ import { ELEMENT_IDS, ELEMENTS, MOVES, PASSIVES, ULTS } from '@shared/duel.js';
 import { CAR_COLORS, CAR_COLOR_NAMES } from '@shared/race.js';
 import { TRACK_IDS, TRACK_NAMES } from '@shared/tracks.js';
 import { FighterImg, CarImg, copyText } from './bits.jsx';
+import { enterFullscreen, isTouchDevice } from '../game/fullscreen.js';
 
 function ElementPicker({ value, onPick, disabled }) {
   return (
@@ -81,6 +82,8 @@ export default function Lobby({ conn, onLeave }) {
   const canAddBot = game === 'duel' ? L.players.length < 2 : L.players.length < 8;
 
   const start = () => {
+    // Phones: this tap is our chance to go fullscreen (browsers need a gesture).
+    if (isTouchDevice()) enterFullscreen();
     const res = conn.host('start');
     setStartErr(res && res.ok === false ? res.reason || 'Нельзя начать' : null);
   };

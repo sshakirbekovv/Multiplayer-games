@@ -6,6 +6,7 @@ import { CAR_COLORS } from '@shared/race.js';
 import { TRACK_NAMES } from '@shared/tracks.js';
 import { fmtTime } from '../game/raceRender.js';
 import { FighterImg, CarImg, MuteButton } from './bits.jsx';
+import { useAutoFullscreen, canFullscreen, enterFullscreen, exitFullscreen, isFullscreen, isIOS, isStandalone, isTouchDevice, onFullscreenChange } from '../game/fullscreen.js';
 
 function useCoarse() {
   const q = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
@@ -72,7 +73,14 @@ function Results({ conn }) {
         <div className="actions">
           {host ? (
             <>
-              <button type="button" className="btn btn-big btn-ember" onClick={() => conn.host('start')}>
+              <button
+                type="button"
+                className="btn btn-big btn-ember"
+                onClick={() => {
+                  if (isTouchDevice()) enterFullscreen();
+                  conn.host('start');
+                }}
+              >
                 Ещё раз
               </button>
               <button type="button" className="btn" onClick={() => conn.host('lobby')}>
@@ -88,60 +96,72 @@ function Results({ conn }) {
   );
 }
 
-function FullscreenButton() {
-  const [on, setOn] = useState(!!document.fullscreenElement);
-  useEffect(() => {
-    const f = () => setOn(!!document.fullscreenElement);
-    document.addEventListener('fullscreenchange', f);
-    return () => document.removeEventListener('fullscreenchange', f);
-  }, []);
-  if (!document.fullscreenEnabled) return null;
-  const toggle = () => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-      return;
-    }
-    document.documentElement
-      .requestFullscreen()
-      .then(() => {
-        // Phones: prefer landscape where the browser allows it.
-        const o = window.screen && window.screen.orientation;
-        if (o && o.lock) o.lock('landscape').catch(() => {});
-      })
-      .catch(() => {});
-  };
+function FullscreenButton({ className = 'btn btn-ghost btn-small' }) {
+  const [on, setOn] = useState(isFullscreen());
+  useEffect(() => onFullscreenChange(() => setOn(isFullscreen())), []);
+  if (!canFullscreen()) return null;
   return (
-    <button type="button" className="btn btn-ghost btn-small" onClick={toggle} aria-pressed={on}>
+    <button type="button" className={className} onClick={() => (on ? exitFullscreen() : enterFullscreen())} aria-pressed={on}>
       {on ? 'Свернуть' : 'Во весь экран'}
     </button>
   );
 }
 
+// Phones: one small round button in the corner opens this sheet instead of a
+// toolbar over the game.
+function MobileMenu({ conn, onLeave, onClose }) {
+  const L = conn.lobby;
+  const iphoneTip = isIOS() && !canFullscreen() && !isStandalone();
+  return (
+    <div className="mobile-menu" role="dialog" aria-label="Меню игры" onClick={onClose}>
+      <div className="mobile-menu-card" onClick={(e) => e.stopPropagation()}>
+        <span className="eyebrow">{conn.mode !== 'local' ? `Комната ${L.code}` : 'Меню'}</span>
+        <button type="button" className="btn btn-big btn-ember" onClick={onClose}>
+          Продолжить
+        </button>
+        <FullscreenButton className="btn" />
+        <MuteButton />
+        <button type="button" className="btn btn-ghost" onClick={onLeave}>
+          Выйти из игры
+        </button>
+        {iphoneTip && (
+          <p className="hint">
+            На iPhone полный экран — через «Поделиться» → «На экран Домой»: игра откроется без панелей браузера.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function GameScreen({ conn, onLeave }) {
   const coarse = useCoarse();
+  const [menu, setMenu] = useState(false);
+  useAutoFullscreen(coarse);
   const L = conn.lobby;
-  const exit = (
-    <button type="button" className="btn btn-ghost btn-small" onClick={onLeave}>
-      Выйти
-    </button>
-  );
   const playing = L.phase === 'playing';
   return (
-    <div className={`screen game${coarse ? ' touch-mode' : ''}${playing ? ' playing' : ''}`}>
+    <div className={`screen game game-${L.game}${coarse ? ' touch-mode' : ''}${playing ? ' playing' : ''}`}>
       <GameCanvas conn={conn} game={L.game} />
-      <div className="game-bar">
-        {exit}
-        {conn.mode !== 'local' && <span className="hint room-chip">Комната {L.code}</span>}
-        <FullscreenButton />
-        <MuteButton />
-      </div>
-      {coarse && <p className="rotate-hint">Поверни телефон горизонтально: так экран больше</p>}
-      {coarse && playing && (
-        <TouchControls game={L.game}>
-          {exit}
+      {!coarse && (
+        <div className="game-bar">
+          <button type="button" className="btn btn-ghost btn-small" onClick={onLeave}>
+            Выйти
+          </button>
+          {conn.mode !== 'local' && <span className="hint room-chip">Комната {L.code}</span>}
           <FullscreenButton />
           <MuteButton />
-        </TouchControls>
+        </div>
+      )}
+      {coarse && (
+        <>
+          <button type="button" className="menu-btn" aria-label="Меню" onClick={() => setMenu(true)}>
+            <span aria-hidden="true" />
+          </button>
+          <p className="rotate-hint">↻ Поверни телефон горизонтально — игра развернётся на весь экран</p>
+          {playing && <TouchControls game={L.game} />}
+          {menu && <MobileMenu conn={conn} onLeave={onLeave} onClose={() => setMenu(false)} />}
+        </>
       )}
       {L.phase === 'results' && <Results conn={conn} />}
     </div>

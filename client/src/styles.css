@@ -722,100 +722,232 @@ b {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- phones: fullscreen game, controls over the sides ---------- */
+.touch-mode {
+  /* One size unit that follows the screen height (landscape phone ≈ 1px). */
+  --u: clamp(0.62px, 0.22vh, 0.95px);
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.touch-mode .game-canvas {
+  height: 100%;
+}
 .touch {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  padding: 12px max(12px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  inset: 0;
   pointer-events: none;
 }
-.touch-pad {
-  display: flex;
-  gap: 8px;
+.touch-cluster {
+  position: absolute;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   pointer-events: auto;
+  touch-action: none;
 }
-.touch-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  max-width: 50%;
+.touch-left {
+  left: calc(14px + env(safe-area-inset-left, 0px));
+  width: calc(150 * var(--u));
+  height: calc(146 * var(--u));
+}
+.touch-right {
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  width: calc(184 * var(--u));
+  height: calc(138 * var(--u));
+}
+.touch-race .touch-left {
+  height: calc(66 * var(--u));
+}
+.touch-race .touch-right {
+  width: calc(138 * var(--u));
 }
 .touch-btn {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
   font-family: var(--font-body);
   font-weight: 600;
-  font-size: 0.9375rem;
-  min-width: 58px;
-  height: 58px;
-  padding: 0 8px;
-  color: var(--ink);
-  background: rgba(45, 37, 82, 0.55);
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  border-radius: 0;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
+  font-size: calc(13 * var(--u));
+  color: rgba(244, 234, 215, 0.92);
+  text-shadow: 0 1px 0 #0c0a1a;
+  background: rgba(20, 16, 42, 0.38);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25);
+  pointer-events: none; /* the cluster handles touches, so a thumb can slide */
+  transition: transform 60ms, background-color 60ms;
 }
-.touch-btn:active {
-  background: rgba(255, 224, 138, 0.35);
+.touch-btn.on {
+  background: rgba(255, 224, 138, 0.42);
+  border-color: rgba(255, 240, 200, 0.75);
+  transform: scale(0.92);
 }
-/* Touch screens: the arena sits above a control strip so thumbs never
-   cover the fighters or cars. */
-.touch-mode .game-canvas {
-  height: calc(100% - 78px - env(safe-area-inset-bottom, 0px));
+/* D-pad (left thumb) */
+.touch-left .touch-btn {
+  border-radius: 14px;
+  font-size: calc(18 * var(--u));
 }
-.touch-mode .touch {
-  padding-top: 8px;
-  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+.tb-l,
+.tb-r {
+  bottom: calc(44 * var(--u));
+  width: calc(66 * var(--u));
+  height: calc(58 * var(--u));
 }
-.touch-mode .touch-btn {
-  height: 56px;
-  min-width: 56px;
+.tb-l {
+  left: 0;
 }
-.touch-mid {
-  display: none;
+.tb-r {
+  left: calc(76 * var(--u));
 }
-@media (orientation: landscape) {
-  .touch-mode.playing .game-bar,
-  .touch-mode .rotate-hint {
-    display: none;
-  }
-  .touch-mid {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: 6px;
-    padding: 0 8px;
-    pointer-events: auto;
-  }
-  .touch-mid .btn {
-    font-size: 0.5rem;
-    padding: 7px;
-  }
-  .touch-mode .touch-actions {
-    flex-wrap: nowrap;
-    max-width: none;
-  }
+.tb-u,
+.tb-d {
+  left: calc(46 * var(--u));
+  width: calc(58 * var(--u));
+  height: calc(40 * var(--u));
+}
+.tb-u {
+  bottom: calc(106 * var(--u));
+}
+.tb-d {
+  bottom: 0;
+}
+.tb-sl,
+.tb-sr {
+  bottom: 0;
+  width: calc(70 * var(--u));
+  height: calc(66 * var(--u));
+}
+.tb-sl {
+  left: 0;
+}
+.tb-sr {
+  left: calc(80 * var(--u));
+}
+/* Action cluster (right thumb): big main button in the corner, the rest in an arc */
+.tb-main {
+  right: 0;
+  bottom: 0;
+  width: calc(68 * var(--u));
+  height: calc(68 * var(--u));
+  font-size: calc(14 * var(--u));
+  background: rgba(255, 122, 47, 0.3);
+}
+.touch-race .tb-main {
+  background: rgba(63, 155, 255, 0.3);
+}
+.tb-b {
+  right: calc(80 * var(--u));
+  bottom: 0;
+  width: calc(54 * var(--u));
+  height: calc(54 * var(--u));
+}
+.tb-c {
+  right: calc(7 * var(--u));
+  bottom: calc(80 * var(--u));
+  width: calc(54 * var(--u));
+  height: calc(54 * var(--u));
+}
+.tb-d2 {
+  right: calc(72 * var(--u));
+  bottom: calc(66 * var(--u));
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
+}
+.tb-e {
+  right: calc(134 * var(--u));
+  bottom: calc(52 * var(--u));
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
+}
+.tb-ult {
+  color: #ffe9a8;
+  border-color: rgba(255, 210, 94, 0.55);
+}
+/* Small round menu button in the top corner */
+.menu-btn {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  left: calc(8px + env(safe-area-inset-left, 0px));
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: rgba(20, 16, 42, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  touch-action: manipulation;
+}
+.menu-btn span,
+.menu-btn span::before {
+  display: block;
+  width: 4px;
+  height: 14px;
+  background: rgba(244, 234, 215, 0.9);
+}
+.menu-btn span {
+  position: relative;
+  left: -4px;
+}
+.menu-btn span::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 0;
+}
+.mobile-menu {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(12, 10, 26, 0.7);
+  z-index: 5;
+}
+.mobile-menu-card {
+  width: min(320px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  background: var(--panel);
+  border: 2px solid var(--line);
+  border-top: 4px solid var(--gold);
+  box-shadow: 6px 6px 0 #0c0a1a;
+}
+.mobile-menu-card .btn {
+  width: 100%;
+  justify-content: center;
+}
+.touch-mode .results {
+  z-index: 4;
 }
 
 .rotate-hint {
   display: none;
 }
 @media (orientation: portrait) {
-  .rotate-hint {
+  /* Portrait still works: the game sits on top, the controls below it. */
+  .touch-mode .game-canvas {
+    height: 62%;
+  }
+  .touch-mode .rotate-hint {
     display: block;
     position: absolute;
-    left: max(16px, env(safe-area-inset-left, 0px));
-    right: max(16px, env(safe-area-inset-right, 0px));
-    top: calc(72px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 120px);
+    top: calc(10px + env(safe-area-inset-top, 0px));
     margin: 0;
+    padding: 8px 12px;
     text-align: center;
-    color: var(--muted);
+    color: var(--ink);
+    background: rgba(20, 16, 42, 0.8);
+    border: 2px solid var(--line);
     font-size: var(--step--1);
   }
 }
