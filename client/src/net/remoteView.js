@@ -2,10 +2,13 @@
 // snapshot interpolation for everyone else, prediction for yourself.
 import { FIXED_DT, lerp, lerpAngle } from '@shared/util.js';
 import { stepMovement, playerFromSnap, wallsFromSnap, nearestFoe } from '@shared/duel.js';
+import { heroFromSnap } from '@shared/heroes.js';
 import { stepCar, carFromSnap } from '@shared/race.js';
 import { getTrack } from '@shared/tracks.js';
 
 const MAX_HIST = 150;
+// Fighting games share the player snapshot format (ps, pr, ul).
+const FIGHT = new Set(['duel', 'heroes']);
 
 export class RemoteView {
   constructor(selfId) {
@@ -71,7 +74,7 @@ export class RemoteView {
 
   stepPred(p, entry, snap) {
     if (!snap) return;
-    if (snap.g === 'duel') {
+    if (FIGHT.has(snap.g)) {
       const active = snap.ph === 'fight';
       const foe = nearestFoe(snap.ps, p);
       stepMovement(p, active ? entry.held : 0, active ? entry.pressed : 0, FIXED_DT, p._walls, foe ? foe.x : null);
@@ -83,7 +86,7 @@ export class RemoteView {
   }
 
   reconcile(snap) {
-    const list = snap.g === 'duel' ? snap.ps : snap.cs;
+    const list = FIGHT.has(snap.g) ? snap.ps : snap.cs;
     const sp = list && list.find((x) => x.id === this.selfId);
     if (!sp) {
       this.pred = null;
@@ -92,8 +95,8 @@ export class RemoteView {
     this.hist = this.hist.filter((h) => h.seq > sp.q);
     const old = this.pred ? { x: this.pred.x, y: this.pred.y } : null;
     let p;
-    if (snap.g === 'duel') {
-      p = playerFromSnap(sp);
+    if (FIGHT.has(snap.g)) {
+      p = snap.g === 'heroes' ? heroFromSnap(sp) : playerFromSnap(sp);
       p._walls = wallsFromSnap(snap);
     } else {
       p = carFromSnap(sp);
@@ -136,7 +139,7 @@ export class RemoteView {
     if (!b) out = { ...a };
     else {
       const f = Math.max(0, Math.min(1, (rt - a.t) / (b.t - a.t)));
-      out = a.g === 'duel' ? lerpDuel(a, b, f) : lerpRace(a, b, f);
+      out = FIGHT.has(a.g) ? lerpDuel(a, b, f) : lerpRace(a, b, f);
     }
     // Use the freshest state for HUD-ish fields.
     const latest = this.latest();
@@ -152,7 +155,7 @@ export class RemoteView {
   }
 
   applySelf(out, latest) {
-    const listKey = out.g === 'duel' ? 'ps' : 'cs';
+    const listKey = FIGHT.has(out.g) ? 'ps' : 'cs';
     const list = out[listKey];
     if (!list) return;
     const idx = list.findIndex((x) => x.id === this.selfId);
@@ -162,7 +165,7 @@ export class RemoteView {
     if (this.pred) {
       me.x = this.pred.x + this.err.x;
       me.y = this.pred.y + this.err.y;
-      if (out.g === 'duel') {
+      if (FIGHT.has(out.g)) {
         me.f = this.pred.face;
         me.vx = this.pred.vx;
         me.vy = this.pred.vy;

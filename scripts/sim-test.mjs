@@ -6,6 +6,7 @@ import { RaceBot } from '../shared/raceBot.js';
 import { DuelBot } from '../shared/duelBot.js';
 import { BTN } from '../shared/input.js';
 import { ELEMENT_IDS, ULT_MAX, MAX_DUEL, PLATFORMS, createDuel, stepDuel, stepMovement, duelSnapshot } from '../shared/duel.js';
+import { CLASS_IDS, createHeroes, stepHeroes } from '../shared/heroes.js';
 
 const DT = 1 / 60;
 const maxBytes = (o) => Buffer.byteLength(JSON.stringify(o));
@@ -215,5 +216,117 @@ for (const el of ELEMENT_IDS) {
   );
 }
 console.log('duel: free-for-all and three levels ok');
+
+// 10. Hero arena: every class pairing finishes with a winner; four heroes fit the payload.
+for (const a of CLASS_IDS) {
+  for (const b of CLASS_IDS) {
+    const r = new RoomCore({ code: 'T', game: 'heroes' });
+    r.addBot();
+    r.addBot();
+    r.players[0].choice = a;
+    r.players[1].choice = b;
+    r.start();
+    let t = 0;
+    while (r.phase === 'playing' && t < 600) {
+      r.tick(DT);
+      t += DT;
+    }
+    assert.equal(r.phase, 'results', `heroes ${a} vs ${b} did not finish`);
+    assert.ok(r.results.winner, `heroes ${a} vs ${b} has no winner`);
+  }
+}
+{
+  const r = new RoomCore({ code: 'T', game: 'heroes' });
+  for (let i = 0; i < 4; i++) r.addBot();
+  assert.deepEqual(new Set(r.players.map((p) => p.choice)).size, 4, 'bots should take different classes');
+  r.start();
+  let t = 0;
+  let big = 0;
+  while (r.phase === 'playing' && t < 600) {
+    r.tick(DT);
+    t += DT;
+    if (r.phase === 'playing') big = Math.max(big, maxBytes({ L: r.lobbyState(), S: r.snapshot() }));
+  }
+  assert.equal(r.phase, 'results');
+  assert.ok(big < 3900, `heroes payload too big: ${big}`);
+  console.log(`heroes: 4 bots finished in ${t.toFixed(1)}s, winner ${r.results.winner.el}, max payload ${big}B`);
+}
+
+// 11. Hero moves do what they say.
+const heroesAt = (list) => {
+  const s = createHeroes(list.map(([cls], i) => ({ id: 'abcd'[i], choice: cls })));
+  s.phase = 'fight';
+  s.seed = 777;
+  list.forEach(([, x, face], i) => Object.assign(s.players[i], { x, face: face ?? (i ? -1 : 1) }));
+  return s;
+};
+const run = (s, inputs, n) => {
+  for (let i = 0; i < n; i++) stepHeroes(s, typeof inputs === 'function' ? inputs(i) : inputs, DT);
+};
+const press = (bit) => (i) => ({ a: { held: 0, pressed: i === 0 ? bit : 0 } });
+{
+  // Warrior's sword hits everyone in front of him.
+  const s = heroesAt([['warrior', 100], ['mage', 116], ['archer', 120]]);
+  run(s, press(BTN.A1), 3);
+  assert.ok(s.players[1].hp < 100 && s.players[2].hp < 100, 'sword did not cleave');
+}
+{
+  // Mage: chain lightning jumps to a second opponent; every third fireball is the big one.
+  const s = heroesAt([['mage', 60], ['warrior', 150], ['archer', 190]]);
+  run(s, press(BTN.A2), 3);
+  assert.ok(s.players[1].hp < 100 && s.players[2].hp < 100, 'lightning did not chain');
+  const m = heroesAt([['mage', 60], ['warrior', 300]]);
+  const kinds = [];
+  for (let k = 0; k < 3; k++) {
+    m.players[0].cdA1 = 0;
+    m.players[0].chi = 100;
+    run(m, press(BTN.A1), 1);
+    kinds.push(m.projs[m.projs.length - 1].k);
+  }
+  assert.deepEqual(kinds, ['bolt', 'bolt', 'bigbolt'], 'third fireball is not the big one');
+}
+{
+  // Archer: a long shot hits harder than a close one.
+  const far = heroesAt([['archer', 40], ['mage', 200]]);
+  run(far, press(BTN.A1), 60);
+  const near = heroesAt([['archer', 140], ['mage', 200]]);
+  run(near, press(BTN.A1), 60);
+  assert.ok(100 - far.players[1].hp > (100 - near.players[1].hp) * 1.3, 'long shot bonus missing');
+}
+{
+  // Assassin: a stab in the back always crits.
+  const s = heroesAt([['assassin', 100, 1], ['mage', 112, 1]]);
+  run(s, press(BTN.A1), 2);
+  const dealt = 100 - s.players[1].hp;
+  assert.ok(dealt >= 15, `backstab did not crit: ${dealt}`);
+}
+{
+  // Shadow step lands behind the target.
+  const s = heroesAt([['assassin', 60], ['archer', 160, 1]]);
+  run(s, press(BTN.A2), 2);
+  assert.ok(s.players[0].x < s.players[1].x && s.players[1].hp < 100, 'shadow step did not hit from behind');
+}
+// Every ultimate lands on an opponent standing still.
+for (const cls of CLASS_IDS) {
+  const s = heroesAt([[cls, cls === 'warrior' ? 140 : 90], ['mage', 170]]);
+  s.players[0].ult = ULT_MAX;
+  let inputs = press(BTN.A4);
+  if (cls === 'assassin') {
+    // Vanish, then walk up and stab: the hit is a 2.5x crit.
+    inputs = (i) => ({ a: { held: i > 2 && i < 30 ? BTN.RIGHT : 0, pressed: i === 0 ? BTN.A4 : i === 34 ? BTN.A1 : 0 } });
+  }
+  run(s, inputs, 120);
+  const [a, b] = s.players;
+  if (cls === 'warrior') {
+    // Rage is a buff: the battle cry only knocks them back a little.
+    assert.ok(b.hp < 95 && a.rage > 0, `rage did not go off: ${b.hp}`);
+  } else if (cls === 'assassin') {
+    // Invisible, then a normal stab that crits for 2.5x.
+    assert.ok(b.hp <= 80, `shadow dance stab did not crit: ${b.hp}`);
+    continue;
+  } else assert.ok(b.hp <= 88, `${cls} ultimate did too little: ${b.hp}`);
+  assert.ok(a.ult < 10, `${cls} ultimate recharged its own meter: ${a.ult}`);
+}
+console.log('heroes: classes, moves and ultimates ok');
 void DuelBot;
 console.log('all checks passed');

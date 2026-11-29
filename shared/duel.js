@@ -18,8 +18,8 @@ export const PLATFORMS = [
 ];
 export const PW = 10; // player hitbox width
 export const PH = 16; // player hitbox height
-const GRAV = 820;
-const MAX_FALL = 420;
+export const GRAV = 820;
+export const MAX_FALL = 420;
 export const ROUND_TIME = 75;
 export const WINS_NEEDED = 2;
 export const MAX_DUEL = 4; // fighters in one match; more players in the room watch
@@ -29,7 +29,7 @@ export const ELEMENTS = {
   fire: { name: 'Огонь', speed: 104, jump: 300, airJumps: 0, armor: 1, regen: 19 },
   water: { name: 'Вода', speed: 98, jump: 296, airJumps: 0, armor: 1, regen: 25 },
   earth: { name: 'Земля', speed: 88, jump: 288, airJumps: 0, armor: 0.8, regen: 18 },
-  air: { name: 'Воздух', speed: 114, jump: 304, airJumps: 1, armor: 1.08, regen: 20 },
+  air: { name: 'Воздух', speed: 114, jump: 304, airJumps: 1, armor: 1.08, regen: 20, glide: true },
 };
 
 // Projectile kinds. Index order matters: snapshots send the index.
@@ -73,8 +73,8 @@ export const PASSIVES = {
 
 // Elemental ultimates, charged by the "сила стихии" meter (dealing and taking damage).
 export const ULT_MAX = 100;
-const ULT_DEAL = 1.2; // meter per point of damage dealt (ultimates themselves don't charge it)
-const ULT_TAKE = 0.7; // ...and taken
+export const ULT_DEAL = 1.2; // meter per point of damage dealt (ultimates themselves don't charge it)
+export const ULT_TAKE = 0.7; // ...and taken
 export const ULTS = {
   fire: { kind: 'rain', name: 'Метеоритный дождь', desc: 'на соперника падают 7 метеоров, пробивают платформы над ним' },
   water: { kind: 'wave', name: 'Цунами', desc: 'волна сносит всех на полу: прыгай или лезь на платформу' },
@@ -104,9 +104,13 @@ const WALL_H = 26;
 // Start positions on the floor, by number of fighters.
 const SPAWN_X = { 2: [64, 256], 3: [56, 264, 160], 4: [40, 280, 120, 200] };
 
-function spawnState(slot, n = 2) {
+export function spawnX(slot, n) {
   const xs = SPAWN_X[Math.max(2, Math.min(MAX_DUEL, n))];
-  const x = xs[slot] ?? xs[0];
+  return xs[slot] ?? xs[0];
+}
+
+function spawnState(slot, n = 2) {
+  const x = spawnX(slot, n);
   return {
     x,
     y: FLOOR_Y,
@@ -167,7 +171,7 @@ export function createDuel(participants) {
   return s;
 }
 
-function surfaceBelow(x, y) {
+export function surfaceBelow(x, y) {
   let best = FLOOR_Y;
   for (const pl of PLATFORMS) {
     if (x > pl.x1 && x < pl.x2 && pl.y >= y - 0.5 && pl.y < best) best = pl.y;
@@ -175,15 +179,16 @@ function surfaceBelow(x, y) {
   return best;
 }
 
-function overlap(ax, ay, aw, ah, bx, by, bw, bh) {
+export function overlap(ax, ay, aw, ah, bx, by, bw, bh) {
   // (x,y) = center
   return Math.abs(ax - bx) * 2 < aw + bw && Math.abs(ay - by) * 2 < ah + bh;
 }
 
 // Movement only. Shared with client-side prediction, so it must not touch
-// anything other than the player object itself.
+// anything other than the player object itself. Stats come from `p.stats`
+// (other fighting games) or the bender's element; `p.speedMul` scales speed.
 export function stepMovement(p, held, pressed, dt, walls, faceX) {
-  const E = ELEMENTS[p.el];
+  const E = p.stats || ELEMENTS[p.el];
   p.stun = Math.max(0, p.stun - dt);
   p.slow = Math.max(0, p.slow - dt);
   p.drop = Math.max(0, p.drop - dt);
@@ -205,7 +210,7 @@ export function stepMovement(p, held, pressed, dt, walls, faceX) {
 
   const ctl = p.stun <= 0 && !p.ko;
   p.shield = ctl && !!(held & BTN.A3) && p.chi > 1;
-  const speed = E.speed * (p.slow > 0 ? 0.6 : 1) * (p.shield ? 0.4 : 1);
+  const speed = E.speed * (p.speedMul || 1) * (p.slow > 0 ? 0.6 : 1) * (p.shield ? 0.4 : 1);
   let dir = 0;
   if (ctl) {
     if (held & BTN.LEFT) dir -= 1;
@@ -236,7 +241,7 @@ export function stepMovement(p, held, pressed, dt, walls, faceX) {
     p.y += 1;
   }
 
-  const gliding = p.el === 'air' && ctl && held & BTN.UP && p.vy > 0;
+  const gliding = E.glide && ctl && held & BTN.UP && p.vy > 0;
   const g = gliding ? GRAV * 0.3 : GRAV;
   p.vy = Math.min(p.vy + g * dt, gliding ? 70 : MAX_FALL);
 
@@ -307,11 +312,11 @@ function collideWalls(p, walls, prevX) {
 }
 
 // d = damage / heal amount for floating numbers.
-function addEvent(s, k, x, y, e = 0, d = 0) {
+export function addEvent(s, k, x, y, e = 0, d = 0) {
   s.events.push({ id: s.nextId++, k, x, y, e, d, t: s.t });
 }
 
-function rand(s) {
+export function rand(s) {
   let x = s.seed >>> 0 || 1;
   x ^= x << 13;
   x ^= x >>> 17;
@@ -336,7 +341,7 @@ export function nearestFoe(list, me) {
   return best;
 }
 
-function alive(p) {
+export function alive(p) {
   return !!p && !p.ko && p.hp > 0;
 }
 
@@ -350,7 +355,7 @@ function ultTarget(s, u, owner) {
   return n;
 }
 
-function gainUlt(p, amount) {
+export function gainUlt(p, amount) {
   if (p) p.ult = Math.min(ULT_MAX, p.ult + amount);
 }
 
@@ -823,7 +828,12 @@ export function stepDuel(s, inputs, dt) {
   stepUlts(s, dt);
   stepProjectiles(s, dt);
   stepWalls(s, dt);
+  stepRoundFlow(s, dt, resetRound);
+}
 
+// Intro -> fight -> round end -> next round or match end, every one for
+// themselves. Shared by the fighting games; `reset` puts a new round in place.
+export function stepRoundFlow(s, dt, reset) {
   if (s.phase === 'intro') {
     s.timer -= dt;
     if (s.timer <= 0) {
@@ -866,7 +876,7 @@ export function stepDuel(s, inputs, dt) {
         s.timer = 3.5;
       } else {
         s.round += 1;
-        resetRound(s);
+        reset(s);
         s.phase = 'intro';
         s.timer = 2.0;
       }

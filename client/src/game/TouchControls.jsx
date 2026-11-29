@@ -6,8 +6,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { BTN } from '@shared/input.js';
 import { MOVES, ULT_MAX, ST } from '@shared/duel.js';
+import { HERO_MOVES } from '@shared/heroes.js';
 import { setTouchBits } from './keyboard.js';
-import { ELEMENT_COLORS } from './sprites.js';
+import { FIGHTER_COLORS } from './sprites.js';
 
 // ---------- icons (24×24, drawn in currentColor) ----------
 const burst = (() => {
@@ -50,6 +51,21 @@ const ICONS = {
   gas: <path d="M12 2.5 20.5 12H15v9.5H9V12H3.5z" />,
   brake: <path d="M12 21.5 3.5 12H9V2.5h6V12h5.5z" />,
   nitro: <path d="M13.8 1.8 4.5 13.6h6.3L9.4 22.2l10.1-12h-6.4z" />,
+  // Hero classes' basic attacks
+  warrior: <path d="M19.5 2.5 21.5 4.5 11 15l-2-2zM7 13.5l3.5 3.5-1.6 1.6-1.2-1.2-3 3-1.3-1.3 3-3-1.2-1.2z" />,
+  mage: (
+    <g>
+      <circle cx="16" cy="8" r="4.4" />
+      <path d="M13.4 11.6 4.4 20.6 3 19.2l9-9z" />
+    </g>
+  ),
+  archer: (
+    <g {...STROKE} strokeWidth={2.2}>
+      <path d="M7 3c7 3 7 15 0 18M7 3v18" />
+      <path d="M3.5 12h16M16.5 9l3 3-3 3" />
+    </g>
+  ),
+  assassin: <path d="M20.5 3.5 19 9 11.5 16.5 7.5 12.5 15 5zM7 13.5l3.5 3.5-1.5 1.5-1.3-1.3L5 19.9 4.1 19l2.7-2.7L5.5 15z" />,
   up: <path d="M12 5.5 20 17.5H4z" />,
   down: <path d="M12 18.5 4 6.5h16z" />,
   left: <path d="M5.5 12 17.5 4v16z" />,
@@ -132,7 +148,7 @@ function readStatus(game, snap, selfId) {
   }
   const me = snap.ps && snap.ps.find((p) => p.id === selfId);
   if (!me || me.st === ST.KO) return null;
-  const M = MOVES[me.el];
+  const M = MOVES[me.el] || HERO_MOVES[me.el];
   const cd = me.c2 > 0 ? 1 - me.c2 / M.a2.cd : 1;
   const sup = Math.min(cd, me.chi / M.a2.chi, 1);
   return {
@@ -150,7 +166,7 @@ const buzz = (ms = 8) => {
 
 export default function TouchControls({ game, snapRef, selfId }) {
   const buttons = BUTTONS[game] || BUTTONS.duel;
-  const dpad = game === 'duel';
+  const dpad = game !== 'race';
   const bitOf = useRef(new Map());
   bitOf.current = new Map([...(dpad ? DPAD : []), ...buttons].map((b) => [b.key, b.bit]));
   const pressed = useRef(new Map()); // pointerId -> button key
@@ -305,7 +321,7 @@ export default function TouchControls({ game, snapRef, selfId }) {
     let style;
     if (b.key === 'atk') {
       if (status && !st.atk) cls.push('dim');
-      if (st.el) style = { '--tint': ELEMENT_COLORS[st.el].main };
+      if (st.el && FIGHTER_COLORS[st.el]) style = { '--tint': FIGHTER_COLORS[st.el].main };
     }
     if (b.key === 'shield' && status && !st.shield) cls.push('dim');
     if (b.ring && status) {

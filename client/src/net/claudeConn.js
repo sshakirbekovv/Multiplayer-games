@@ -4,7 +4,7 @@
 //   guest presence: { n: name, c: choice, r: ready, j: 1, i: [held, edges, seq] }
 //   host presence:  { h: {code, g}, n: name, L: lobbyState, S: snapshot }
 //   lobby-room presence of a host: { open: {code, g, h, c, ph} } (room list)
-import { makeRoomCode } from '@shared/room.js';
+import { makeRoomCode, GAMES } from '@shared/room.js';
 import { BaseConn, HostEngine, newCore } from './base.js';
 import { RemoteView } from './remoteView.js';
 
@@ -60,7 +60,7 @@ export function watchClaudeRooms(cb) {
         if (!o || typeof o.code !== 'string' || p.sameTab) continue;
         rooms.push({
           code: String(o.code).slice(0, 6),
-          game: o.g === 'race' ? 'race' : 'duel',
+          game: GAMES.includes(o.g) ? o.g : 'duel',
           host: String(o.h || '—').slice(0, 16),
           count: Number(o.c) || 1,
           phase: o.ph === 'lobby' ? 'lobby' : 'playing',

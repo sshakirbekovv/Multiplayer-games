@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import GameCanvas from '../game/GameCanvas.jsx';
 import TouchControls from '../game/TouchControls.jsx';
 import { ELEMENTS } from '@shared/duel.js';
+import { CLASSES } from '@shared/heroes.js';
 import { CAR_COLORS } from '@shared/race.js';
 import { TRACK_NAMES } from '@shared/tracks.js';
 import { fmtTime } from '../game/raceRender.js';
@@ -68,15 +69,17 @@ function Results({ conn }) {
   return (
     <div className="results" role="dialog" aria-label="Итоги">
       <div className="results-card">
-        {R.game === 'duel' ? (
+        {R.game !== 'race' ? (
           <>
-            <span className="eyebrow">Итог дуэли</span>
+            <span className="eyebrow">{R.game === 'heroes' ? 'Итог битвы' : 'Итог дуэли'}</span>
             {R.winner ? (
               <div className="winner">
                 <FighterImg el={R.winner.el} size={56} frame="cast" />
                 <div>
                   <h2>{R.winner.name}</h2>
-                  <p className="hint">Победа · стихия {ELEMENTS[R.winner.el].name.toLowerCase()}</p>
+                  <p className="hint">
+                    Победа · {R.game === 'heroes' ? `класс ${CLASSES[R.winner.el].name.toLowerCase()}` : `стихия ${ELEMENTS[R.winner.el].name.toLowerCase()}`}
+                  </p>
                 </div>
               </div>
             ) : (

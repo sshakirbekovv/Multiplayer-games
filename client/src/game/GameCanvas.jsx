@@ -3,6 +3,7 @@ import { InputTracker } from '@shared/input.js';
 import { readBits, setGameActive, endFrame } from './keyboard.js';
 import { createDuelRenderer } from './duelRender.js';
 import { createRaceRenderer } from './raceRender.js';
+import { createHeroesRenderer } from './heroesRender.js';
 import { makeCanvas } from './sprites.js';
 import { Hud } from './hud.js';
 
@@ -14,7 +15,8 @@ export default function GameCanvas({ conn, game, snapRef, touch = false }) {
   useEffect(() => {
     const canvas = ref.current;
     const g = canvas.getContext('2d');
-    const renderer = game === 'duel' ? createDuelRenderer({ touch }) : createRaceRenderer({ touch });
+    const make = { duel: createDuelRenderer, heroes: createHeroesRenderer, race: createRaceRenderer }[game] || createDuelRenderer;
+    const renderer = make({ touch });
     const buf = makeCanvas(renderer.lw, renderer.lh);
     const bg = buf.getContext('2d');
     const trackers = new Map();
@@ -80,5 +82,5 @@ export default function GameCanvas({ conn, game, snapRef, touch = false }) {
     };
   }, [conn, game, touch, snapRef]);
 
-  return <canvas ref={ref} className="game-canvas" aria-label={game === 'duel' ? 'Арена дуэли' : 'Гоночная трасса'} />;
+  return <canvas ref={ref} className="game-canvas" aria-label={game === 'race' ? 'Гоночная трасса' : game === 'heroes' ? 'Арена героев' : 'Арена дуэли'} />;
 }

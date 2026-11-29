@@ -156,6 +156,36 @@ export function play(name, variant = 0) {
     case 'win':
       [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, { vol: 0.06, delay: i * 0.12 }));
       break;
+    // Hero arena
+    case 'slash':
+      noise(0.14, { vol: 0.07, freq: 5000 });
+      tone(700, 0.09, { type: 'triangle', vol: 0.03, slide: -400 });
+      break;
+    case 'stab':
+      noise(0.07, { vol: 0.06, freq: 6500 });
+      break;
+    case 'arrow':
+      tone(1400, 0.1, { type: 'triangle', vol: 0.03, slide: -900 });
+      noise(0.08, { vol: 0.03, freq: 4000 });
+      break;
+    case 'zap':
+      noise(0.25, { vol: 0.08, freq: 7000 });
+      tone(1200, 0.18, { type: 'sawtooth', vol: 0.03, slide: -900 });
+      break;
+    case 'roar':
+      tone(110, 0.5, { type: 'sawtooth', vol: 0.07, slide: -40 });
+      noise(0.4, { vol: 0.06, freq: 600 });
+      break;
+    case 'blink':
+      tone(900, 0.16, { type: 'sine', vol: 0.05, slide: -700 });
+      break;
+    case 'crit':
+      tone(1200, 0.08, { type: 'square', vol: 0.05 });
+      noise(0.12, { vol: 0.09, freq: 3000 });
+      break;
+    case 'dodge':
+      noise(0.12, { vol: 0.04, freq: 2000 });
+      break;
     default:
       break;
   }

@@ -14,6 +14,8 @@
   --tide: #47d1e6;
   --tide-deep: #22788a;
   --gold: #ffe08a;
+  --hero: #b48cff;
+  --hero-deep: #5b3a9e;
   --ok: #6be38f;
   --warn: #ff5d6c;
   --font-display: 'Press Start 2P', 'Courier New', ui-monospace, monospace;
@@ -172,12 +174,22 @@ b {
 .btn-tide:hover:not(:disabled) {
   background: #74e0f0;
 }
+.btn-hero {
+  background: var(--hero);
+  border-color: #dcc8ff;
+  color: #1a0f33;
+  box-shadow: 0 4px 0 var(--hero-deep);
+}
+.btn-hero:hover:not(:disabled) {
+  background: #c8a8ff;
+}
 .btn.on {
   border-color: var(--gold);
   color: var(--gold);
 }
 .btn-ember.on,
-.btn-tide.on {
+.btn-tide.on,
+.btn-hero.on {
   color: #2a1208;
 }
 
@@ -247,6 +259,9 @@ b {
 .game-card.race {
   border-top: 4px solid var(--tide);
 }
+.game-card.heroes {
+  border-top: 4px solid var(--hero);
+}
 .preview-wrap {
   position: relative;
   background: #0c0a1a;
@@ -286,6 +301,9 @@ b {
 }
 .race h2 {
   color: var(--tide);
+}
+.heroes h2 {
+  color: var(--hero);
 }
 .card-body p {
   margin: 0;
@@ -368,6 +386,9 @@ b {
 }
 .dot.race {
   background: var(--tide);
+}
+.dot.heroes {
+  background: var(--hero);
 }
 
 .help {
@@ -555,6 +576,18 @@ b {
 }
 .pick.el-air.on {
   border-color: #bff3ee;
+}
+.pick.el-warrior.on {
+  border-color: #ff9a3c;
+}
+.pick.el-mage.on {
+  border-color: #9b6bff;
+}
+.pick.el-archer.on {
+  border-color: #6bcf5a;
+}
+.pick.el-assassin.on {
+  border-color: #e04a5f;
 }
 .pick-name {
   font-family: var(--font-display);
@@ -1186,8 +1219,16 @@ button.fs-prompt {
   }
 }
 @media (pointer: coarse) and (orientation: landscape) {
+  /* Three games side by side: preview on top of each card. */
   .games {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .game-card {
+    flex-direction: column;
+  }
+  .preview-wrap {
+    flex: none;
+    align-self: stretch;
   }
   .online {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);

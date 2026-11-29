@@ -4,11 +4,20 @@ import { edgesToPressed } from './input.js';
 import { FIXED_DT } from './util.js';
 import { createDuel, stepDuel, duelSnapshot, duelResults, duelForfeit, ELEMENT_IDS, MAX_DUEL } from './duel.js';
 import { createRace, stepRace, raceSnapshot, raceResults, raceRemoveCar, MAX_RACERS, CAR_COLORS } from './race.js';
+import { createHeroes, stepHeroes, heroesSnapshot, heroesResults, CLASS_IDS } from './heroes.js';
 import { DuelBot } from './duelBot.js';
+import { HeroBot } from './heroesBot.js';
 import { RaceBot } from './raceBot.js';
 import { TRACK_IDS } from './tracks.js';
 
-export const GAMES = ['duel', 'race'];
+export const GAMES = ['duel', 'race', 'heroes'];
+
+// Fighting games share the room rules (2–4 fighters, everyone else watches).
+const FIGHT = {
+  duel: { ids: ELEMENT_IDS, create: createDuel, step: stepDuel, snap: duelSnapshot, results: duelResults, Bot: DuelBot },
+  heroes: { ids: CLASS_IDS, create: createHeroes, step: stepHeroes, snap: heroesSnapshot, results: heroesResults, Bot: HeroBot },
+};
+export const isFightGame = (game) => !!FIGHT[game];
 export const MAX_ROOM = 8;
 const BOT_NAMES = ['Бот Искра', 'Бот Буря', 'Бот Гранит', 'Бот Волна', 'Бот Комета', 'Бот Шторм', 'Бот Пиксель', 'Бот Турбо'];
 
@@ -43,10 +52,15 @@ export class RoomCore {
     this.version += 1;
   }
 
+  get fight() {
+    return FIGHT[this.game] || null;
+  }
+
   defaultChoice() {
-    if (this.game === 'duel') {
+    const F = this.fight;
+    if (F) {
       const used = new Set(this.players.map((p) => p.choice));
-      return ELEMENT_IDS.find((e) => !used.has(e)) || ELEMENT_IDS[this.players.length % 4];
+      return F.ids.find((e) => !used.has(e)) || F.ids[this.players.length % F.ids.length];
     }
     const used = new Set(this.players.map((p) => p.choice));
     for (let i = 0; i < CAR_COLORS.length; i++) if (!used.has(i)) return i;
@@ -72,7 +86,7 @@ export class RoomCore {
       edges: null,
       seq: 0,
     };
-    if (this.game === 'duel' && !ELEMENT_IDS.includes(p.choice)) p.choice = this.defaultChoice();
+    if (this.fight && !this.fight.ids.includes(p.choice)) p.choice = this.defaultChoice();
     if (this.game === 'race' && typeof p.choice !== 'number') p.choice = this.defaultChoice();
     this.players.push(p);
     if (!this.hostId && !p.isBot) this.hostId = id;
@@ -86,7 +100,7 @@ export class RoomCore {
     this.players = this.players.filter((x) => x.id !== id);
     this.bots.delete(id);
     if (this.sim) {
-      if (this.game === 'duel') duelForfeit(this.sim, id);
+      if (this.fight) duelForfeit(this.sim, id);
       else raceRemoveCar(this.sim, id);
     }
     if (this.hostId === id) {
@@ -112,7 +126,7 @@ export class RoomCore {
       }
     }
     if (patch.choice != null && this.phase !== 'playing') {
-      const ok = this.game === 'duel' ? ELEMENT_IDS.includes(patch.choice) : Number.isInteger(patch.choice) && patch.choice >= 0 && patch.choice < CAR_COLORS.length;
+      const ok = this.fight ? this.fight.ids.includes(patch.choice) : Number.isInteger(patch.choice) && patch.choice >= 0 && patch.choice < CAR_COLORS.length;
       if (ok && patch.choice !== p.choice) {
         p.choice = patch.choice;
         changed = true;
@@ -145,15 +159,16 @@ export class RoomCore {
   }
 
   addBot() {
-    const limit = this.game === 'duel' ? MAX_DUEL : MAX_RACERS;
+    const F = this.fight;
+    const limit = F ? MAX_DUEL : MAX_RACERS;
     if (this.players.length >= limit || this.players.length >= MAX_ROOM) return null;
     const id = `bot-${++this.botSeq}-${Math.floor(Math.random() * 1e6).toString(36)}`;
     const name = BOT_NAMES[(this.botSeq - 1) % BOT_NAMES.length];
     let choice;
-    if (this.game === 'duel') {
+    if (F) {
       const used = new Set(this.players.map((p) => p.choice));
-      const free = ELEMENT_IDS.filter((e) => !used.has(e));
-      choice = free[Math.floor(Math.random() * free.length)] || ELEMENT_IDS[Math.floor(Math.random() * 4)];
+      const free = F.ids.filter((e) => !used.has(e));
+      choice = free[Math.floor(Math.random() * free.length)] || F.ids[Math.floor(Math.random() * F.ids.length)];
     }
     return this.addPlayer(id, name, { isBot: true, choice });
   }
@@ -173,13 +188,13 @@ export class RoomCore {
   }
 
   participants() {
-    if (this.game === 'duel') return this.players.slice(0, MAX_DUEL);
+    if (this.fight) return this.players.slice(0, MAX_DUEL);
     return this.players.slice(0, MAX_RACERS);
   }
 
   canStart() {
     if (this.phase === 'playing') return { ok: false, reason: 'Матч уже идёт' };
-    if (this.game === 'duel' && this.players.length < 2) return { ok: false, reason: 'Нужен второй игрок или бот' };
+    if (this.fight && this.players.length < 2) return { ok: false, reason: 'Нужен второй игрок или бот' };
     if (this.players.length < 1) return { ok: false, reason: 'Нет игроков' };
     return { ok: true };
   }
@@ -190,10 +205,10 @@ export class RoomCore {
     const parts = this.participants();
     this.bots.clear();
     for (const p of parts) {
-      if (p.isBot) this.bots.set(p.id, this.game === 'duel' ? new DuelBot(p.id) : new RaceBot(p.id));
+      if (p.isBot) this.bots.set(p.id, this.fight ? new this.fight.Bot(p.id) : new RaceBot(p.id));
       p.pressed = 0;
     }
-    this.sim = this.game === 'duel' ? createDuel(parts) : createRace(parts, this.settings);
+    this.sim = this.fight ? this.fight.create(parts) : createRace(parts, this.settings);
     this.phase = 'playing';
     this.results = null;
     this.acc = 0;
@@ -233,10 +248,10 @@ export class RoomCore {
         p.pressed = 0;
       }
     }
-    if (this.game === 'duel') stepDuel(this.sim, inputs, FIXED_DT);
+    if (this.fight) this.fight.step(this.sim, inputs, FIXED_DT);
     else stepRace(this.sim, inputs, FIXED_DT);
     if (this.sim.done) {
-      this.results = this.game === 'duel' ? duelResults(this.sim) : raceResults(this.sim);
+      this.results = this.fight ? this.fight.results(this.sim) : raceResults(this.sim);
       this.phase = 'results';
       this.touch();
     }
@@ -250,7 +265,7 @@ export class RoomCore {
 
   snapshot() {
     if (!this.sim) return null;
-    return this.game === 'duel' ? duelSnapshot(this.sim, this.acks()) : raceSnapshot(this.sim, this.acks());
+    return this.fight ? this.fight.snap(this.sim, this.acks()) : raceSnapshot(this.sim, this.acks());
   }
 
   lobbyState() {

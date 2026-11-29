@@ -53,7 +53,7 @@ export function readBits(scheme, game) {
     if (any('KeyD', 'ArrowRight')) b |= BTN.RIGHT;
     if (any('KeyW', 'ArrowUp')) b |= BTN.UP;
     if (any('KeyS', 'ArrowDown')) b |= BTN.DOWN;
-    if (game === 'duel') {
+    if (game !== 'race') {
       if (any('Space')) b |= BTN.UP;
       if (any('KeyJ', 'KeyZ')) b |= BTN.A1;
       if (any('KeyK', 'KeyX')) b |= BTN.A2;
@@ -69,7 +69,7 @@ export function readBits(scheme, game) {
     if (any('KeyF')) b |= BTN.A1;
     if (any('KeyG')) b |= BTN.A2;
     if (any('KeyH')) b |= BTN.A3;
-    if (game === 'duel' && any('KeyR')) b |= BTN.A4;
+    if (game !== 'race' && any('KeyR')) b |= BTN.A4;
     if (game === 'race' && any('ShiftLeft')) b |= BTN.A1;
   } else if (scheme === 'right') {
     if (any('ArrowLeft')) b |= BTN.LEFT;
@@ -79,7 +79,7 @@ export function readBits(scheme, game) {
     if (any('Comma', 'Numpad1')) b |= BTN.A1;
     if (any('Period', 'Numpad2')) b |= BTN.A2;
     if (any('Slash', 'Numpad3')) b |= BTN.A3;
-    if (game === 'duel' && any('KeyM', 'Numpad4')) b |= BTN.A4;
+    if (game !== 'race' && any('KeyM', 'Numpad4')) b |= BTN.A4;
     if (game === 'race' && any('ShiftRight')) b |= BTN.A1;
   }
   return b;

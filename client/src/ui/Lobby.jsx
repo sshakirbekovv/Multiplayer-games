@@ -1,14 +1,23 @@
 import { useState } from 'react';
 import { ELEMENT_IDS, ELEMENTS, MOVES, PASSIVES, ULTS, MAX_DUEL } from '@shared/duel.js';
+import { CLASS_IDS, CLASSES, HERO_MOVES, HERO_PASSIVES, HERO_ULTS } from '@shared/heroes.js';
 import { CAR_COLORS, CAR_COLOR_NAMES } from '@shared/race.js';
 import { TRACK_IDS, TRACK_NAMES } from '@shared/tracks.js';
 import { FighterImg, CarImg, copyText } from './bits.jsx';
 import { enterFullscreen, isTouchDevice } from '../game/fullscreen.js';
 
-function ElementPicker({ value, onPick, disabled }) {
+// Fighter choices per fighting game: elements or hero classes.
+const ROSTERS = {
+  duel: { ids: ELEMENT_IDS, stats: ELEMENTS, moves: MOVES, ults: ULTS, passives: PASSIVES, label: 'Стихия', mine: 'Твоя стихия' },
+  heroes: { ids: CLASS_IDS, stats: CLASSES, moves: HERO_MOVES, ults: HERO_ULTS, passives: HERO_PASSIVES, label: 'Класс', mine: 'Твой класс' },
+};
+const TITLES = { duel: 'Повелители стихий', heroes: 'Арена героев', race: 'Пиксельные гонки' };
+
+function FighterPicker({ game, value, onPick, disabled }) {
+  const R = ROSTERS[game];
   return (
-    <div className="picker" role="radiogroup" aria-label="Стихия">
-      {ELEMENT_IDS.map((el) => (
+    <div className="picker" role="radiogroup" aria-label={R.label}>
+      {R.ids.map((el) => (
         <button
           key={el}
           type="button"
@@ -19,14 +28,14 @@ function ElementPicker({ value, onPick, disabled }) {
           onClick={() => onPick(el)}
         >
           <FighterImg el={el} size={42} frame={value === el ? 'cast' : 'idle'} />
-          <span className="pick-name">{ELEMENTS[el].name}</span>
-          <span className="pick-line">J: {MOVES[el].a1.name}</span>
-          <span className="pick-line">K: {MOVES[el].a2.name}</span>
-          <span className="pick-line ult" title={ULTS[el].desc}>
-            I: {ULTS[el].name}
+          <span className="pick-name">{R.stats[el].name}</span>
+          <span className="pick-line">J: {R.moves[el].a1.name}</span>
+          <span className="pick-line">K: {R.moves[el].a2.name}</span>
+          <span className="pick-line ult" title={R.ults[el].desc}>
+            I: {R.ults[el].name}
           </span>
-          <span className="pick-line dim" title={PASSIVES[el].desc}>
-            {PASSIVES[el].name}: {PASSIVES[el].desc}
+          <span className="pick-line dim" title={R.passives[el].desc}>
+            {R.passives[el].name}: {R.passives[el].desc}
           </span>
         </button>
       ))}
@@ -76,10 +85,11 @@ export default function Lobby({ conn, onLeave }) {
   const mine = conn.localIds.map((id) => L.players.find((p) => p.id === id)).filter(Boolean);
   const me = mine[0];
   const inRoom = !!me;
-  const fighters = game === 'duel' ? L.players.slice(0, MAX_DUEL).map((p) => p.id) : null;
+  const fight = game !== 'race';
+  const fighters = fight ? L.players.slice(0, MAX_DUEL).map((p) => p.id) : null;
   const takenColors = new Set(L.players.map((p) => p.c));
   const bots = L.players.filter((p) => p.b).length;
-  const canAddBot = game === 'duel' ? L.players.length < MAX_DUEL : L.players.length < 8;
+  const canAddBot = fight ? L.players.length < MAX_DUEL : L.players.length < 8;
 
   const start = () => {
     // Phones: this tap is our chance to go fullscreen (browsers need a gesture).
@@ -95,7 +105,7 @@ export default function Lobby({ conn, onLeave }) {
           Выйти
         </button>
         <div className="room-title">
-          <span className="eyebrow">{game === 'duel' ? 'Повелители стихий' : 'Пиксельные гонки'}</span>
+          <span className="eyebrow">{TITLES[game]}</span>
           {local ? (
             <h2>{conn.localIds.length > 1 ? 'Вдвоём за одной клавиатурой' : 'Тренировка'}</h2>
           ) : (
@@ -117,8 +127,8 @@ export default function Lobby({ conn, onLeave }) {
       <div className="lobby-grid">
         <section className="panel" aria-label="Игроки">
           <h3 className="label">
-            Игроки {Math.min(L.players.length, game === 'duel' ? MAX_DUEL : 8)}/{game === 'duel' ? MAX_DUEL : 8}
-            {game === 'duel' && L.players.length > MAX_DUEL ? ' + зрители' : ''}
+            Игроки {Math.min(L.players.length, fight ? MAX_DUEL : 8)}/{fight ? MAX_DUEL : 8}
+            {fight && L.players.length > MAX_DUEL ? ' + зрители' : ''}
           </h3>
           <ul className="players">
             {L.players.map((p, i) => {
@@ -126,7 +136,7 @@ export default function Lobby({ conn, onLeave }) {
               const spectator = fighters && !fighters.includes(p.id);
               return (
                 <li key={p.id} className={isMine ? 'mine' : ''}>
-                  {game === 'duel' ? <FighterImg el={p.c} size={28} /> : <CarImg color={p.c} size={30} />}
+                  {fight ? <FighterImg el={p.c} size={28} /> : <CarImg color={p.c} size={30} />}
                   <span className="pname">{p.n}</span>
                   <span className="tags">
                     {p.id === L.host && !local && <span className="tag gold">хост</span>}
@@ -134,7 +144,7 @@ export default function Lobby({ conn, onLeave }) {
                     {isMine && !local && <span className="tag mine">ты</span>}
                     {spectator && <span className="tag dim">зритель</span>}
                     {!p.b && !local && p.id !== L.host && <span className={`tag ${p.r ? 'ok' : 'dim'}`}>{p.r ? 'готов' : 'не готов'}</span>}
-                    {game === 'duel' && !spectator && fighters.length === 2 && <span className="tag dim">{i === 0 ? 'слева' : 'справа'}</span>}
+                    {fight && !spectator && fighters.length === 2 && <span className="tag dim">{i === 0 ? 'слева' : 'справа'}</span>}
                   </span>
                   {host && p.b ? (
                     <button type="button" className="btn btn-ghost btn-small" onClick={() => conn.host('removeBot', p.id)} aria-label={`Убрать ${p.n}`}>
@@ -153,11 +163,11 @@ export default function Lobby({ conn, onLeave }) {
           {!local && (
             <p className="hint">
               Друг открывает эту же игру, вводит код <b>{L.code}</b> и нажимает «Войти».
-              {game === 'duel' ? ` Дерутся до ${MAX_DUEL} первых в списке, каждый сам за себя; остальные смотрят.` : ''}
+              {fight ? ` Дерутся до ${MAX_DUEL} первых в списке, каждый сам за себя; остальные смотрят.` : ''}
             </p>
           )}
           {game === 'race' && bots === 0 && host && <p className="hint">Боты займут пустые места, если добавить их кнопкой выше.</p>}
-          {game === 'duel' && host && canAddBot && (
+          {fight && host && canAddBot && (
             <p className="hint">Можно вдвоём или вчетвером: добавь ботов или позови друзей — каждый сам за себя.</p>
           )}
         </section>
@@ -165,11 +175,13 @@ export default function Lobby({ conn, onLeave }) {
         <section className="panel" aria-label="Выбор">
           {!inRoom ? (
             <p className="hint">Комната заполнена: ты смотришь со стороны.</p>
-          ) : game === 'duel' ? (
+          ) : fight ? (
             mine.map((p, idx) => (
               <div key={p.id} className="pick-block">
-                <h3 className="label">{mine.length > 1 ? `Стихия: ${p.n} (${idx === 0 ? 'WASD + F G H, ульта R' : 'стрелки + , . /, ульта M'})` : 'Твоя стихия'}</h3>
-                <ElementPicker value={p.c} onPick={(el) => conn.setProfile({ choice: el }, p.id)} />
+                <h3 className="label">
+                  {mine.length > 1 ? `${ROSTERS[game].label}: ${p.n} (${idx === 0 ? 'WASD + F G H, ульта R' : 'стрелки + , . /, ульта M'})` : ROSTERS[game].mine}
+                </h3>
+                <FighterPicker game={game} value={p.c} onPick={(el) => conn.setProfile({ choice: el }, p.id)} />
               </div>
             ))
           ) : (
@@ -215,8 +227,8 @@ export default function Lobby({ conn, onLeave }) {
           <div className="go">
             {host ? (
               <>
-                <button type="button" className={`btn btn-big ${game === 'duel' ? 'btn-ember' : 'btn-tide'}`} onClick={start}>
-                  {game === 'duel' ? 'В бой!' : 'На старт!'}
+                <button type="button" className={`btn btn-big ${{ duel: 'btn-ember', heroes: 'btn-hero', race: 'btn-tide' }[game]}`} onClick={start}>
+                  {fight ? 'В бой!' : 'На старт!'}
                 </button>
                 {startErr && <p className="hint warn">{startErr}</p>}
               </>

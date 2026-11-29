@@ -103,9 +103,48 @@ export const ELEMENT_COLORS = {
   air: { main: '#bff3ee', light: '#ffffff', dark: '#5bc7c0' },
 };
 
+// ---------------- Hero arena classes (same body, own head gear) ----------------
+// `rows` replaces whole head rows; weapons are drawn by the renderer.
+const CLASS_LOOK = {
+  warrior: {
+    // Steel helmet with a red plume and a nose guard.
+    pal: { h: '#a7b0c2', r: '#d8343f', s: '#e3b48c', e: '#1b1430', t: '#c0303a', p: '#7d879c', q: '#4a5064', b: '#2b2b35' },
+    rows: { 0: '...rrr......', 1: '...hhhh.....', 2: '..hhhhhh....', 3: '..hhhhhh....', 4: '..hshses....' },
+    patch: [],
+  },
+  mage: {
+    // Pointed hat with a gold star, white beard, long robe.
+    pal: { h: '#5b3a9e', y: '#ffd36b', w: '#ecebf5', s: '#e8b28a', e: '#1b1430', t: '#ffd36b', p: '#4a2f80', q: '#3b2566', b: '#2a1b42' },
+    rows: { 0: '.hh.........', 1: '..hhhh......', 2: '.hhhyhhhh...', 3: '...hssss....', 4: '...ssses....', 5: '...swwww....', 6: '....www.....' },
+    patch: [],
+  },
+  archer: {
+    // Green hood with a tail, leather quiver on the back.
+    pal: { h: '#2f6b3a', s: '#e0aa7e', e: '#1b1430', t: '#8a6a42', p: '#4f8a3a', q: '#5a4128', b: '#3a2a1a', k: '#7a5230', f: '#f2f2f2' },
+    rows: { 1: '...hhhh.....', 2: '.hhhhhhh....', 3: '.hhhssss....', 4: '..hssses....' },
+    patch: [[6, 1, 'f'], [6, 2, 'f'], [7, 1, 'k'], [8, 1, 'k'], [9, 1, 'k']],
+  },
+  assassin: {
+    // Dark hood, mask over the face, glowing eye, red scarf.
+    pal: { h: '#24203a', s: '#d9a07a', e: '#ff4d5e', t: '#c0303a', p: '#2b2840', q: '#1e1b2e', b: '#15121f' },
+    rows: { 1: '...hhhh.....', 2: '..hhhhhh....', 3: '..hhhhhhh...', 4: '..hhsseh....', 5: '...hhhhh....', 6: '...tttt.....' },
+    patch: [],
+  },
+};
+export const CLASS_COLORS = {
+  warrior: { main: '#ff9a3c', light: '#ffe0a8', dark: '#a0521c' },
+  mage: { main: '#9b6bff', light: '#e0ccff', dark: '#4a2f80' },
+  archer: { main: '#6bcf5a', light: '#d6f5b0', dark: '#2f6b3a' },
+  assassin: { main: '#e04a5f', light: '#ffb3bd', dark: '#5a1a24' },
+};
+// Colours for any fighter id (elements and hero classes).
+export const FIGHTER_COLORS = { ...ELEMENT_COLORS, ...CLASS_COLORS };
+const LOOK = { ...ELEMENT_LOOK, ...CLASS_LOOK };
+
 function buildFrame(el, frame) {
-  const look = ELEMENT_LOOK[el];
+  const look = LOOK[el] || ELEMENT_LOOK.fire;
   const rows = BASE.map((r) => r.split(''));
+  for (const [y, r] of Object.entries(look.rows || {})) rows[+y] = r.split('');
   for (const [y, x, k] of look.patch) rows[y][x] = k;
   const patch = FRAME_PATCH[frame] || {};
   for (const key of Object.keys(patch)) {

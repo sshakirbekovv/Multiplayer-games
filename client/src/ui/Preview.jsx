@@ -4,6 +4,7 @@ import { RoomCore } from '@shared/room.js';
 import { RaceBot } from '@shared/raceBot.js';
 import { createDuelRenderer } from '../game/duelRender.js';
 import { createRaceRenderer } from '../game/raceRender.js';
+import { createHeroesRenderer } from '../game/heroesRender.js';
 import { makeCanvas } from '../game/sprites.js';
 
 function makeDemo(game) {
@@ -12,6 +13,8 @@ function makeDemo(game) {
   if (game === 'duel') {
     core.addBot();
     core.addBot();
+  } else if (game === 'heroes') {
+    for (let i = 0; i < 3; i++) core.addBot();
   } else {
     core.addPlayer('demo', 'Демо', { choice: 1 });
     for (let i = 0; i < 4; i++) core.addBot();
@@ -27,7 +30,8 @@ export default function Preview({ game }) {
   useEffect(() => {
     const canvas = ref.current;
     const g = canvas.getContext('2d');
-    const renderer = game === 'duel' ? createDuelRenderer({ silent: true }) : createRaceRenderer({ silent: true });
+    const make = { duel: createDuelRenderer, heroes: createHeroesRenderer, race: createRaceRenderer }[game];
+    const renderer = make({ silent: true });
     const buf = makeCanvas(renderer.lw, renderer.lh);
     const bg = buf.getContext('2d');
     let demo = makeDemo(game);
@@ -55,7 +59,7 @@ export default function Preview({ game }) {
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [game]);
-  const lw = game === 'duel' ? 320 : 384;
-  const lh = game === 'duel' ? 180 : 216;
+  const lw = game === 'race' ? 384 : 320;
+  const lh = game === 'race' ? 216 : 180;
   return <canvas ref={ref} width={lw * 2} height={lh * 2} className="preview" aria-hidden="true" />;
 }

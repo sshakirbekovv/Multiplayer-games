@@ -3,7 +3,7 @@ import Preview from './Preview.jsx';
 import { MuteButton } from './bits.jsx';
 import PhonePanel from './PhonePanel.jsx';
 
-const GAME_TITLE = { duel: 'Повелители стихий', race: 'Пиксельные гонки' };
+const GAME_TITLE = { duel: 'Повелители стихий', heroes: 'Арена героев', race: 'Пиксельные гонки' };
 
 export default function Menu({ name, setName, onStart, online, notice, watchRooms, showPhone }) {
   const [code, setCode] = useState('');
@@ -23,7 +23,7 @@ export default function Menu({ name, setName, onStart, online, notice, watchRoom
           <h1 className="logo">
             ПИКСЕЛЬ<span>·</span>АРЕНА
           </h1>
-          <p className="tagline">Две онлайн-игры в одном окне: битва стихий до четырёх магов и гонки до восьми машин.</p>
+          <p className="tagline">Три онлайн-игры в одном окне: битва стихий и RPG-арена героев до четырёх игроков, гонки до восьми машин.</p>
         </div>
         <div className="who">
           <label htmlFor="nick" className="label">
@@ -68,6 +68,31 @@ export default function Menu({ name, setName, onStart, online, notice, watchRoom
                 Против бота
               </button>
               <button type="button" className="btn hotseat-btn" onClick={() => onStart({ kind: 'local', game: 'duel', hotseat: true, bots: 0 })}>
+                Вдвоём за одной клавиатурой
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <article className="game-card heroes">
+          <div className="preview-wrap">
+            <Preview game="heroes" />
+            <span className="badge">до 4 игроков</span>
+          </div>
+          <div className="card-body">
+            <h2>{GAME_TITLE.heroes}</h2>
+            <p>
+              RPG-битва классов: воин с мечом и щитом, маг огня и молний, меткий лучник и ассасин из тени. У каждого свой удар,
+              суперприём, пассивка и ульта — ярость берсерка, гроза, пронзающая стрела, танец теней. Вдвоём или вчетвером, каждый сам за себя.
+            </p>
+            <div className="actions">
+              <button type="button" className="btn btn-hero" onClick={() => onStart({ kind: 'online', create: true, game: 'heroes' })} disabled={!online.ok}>
+                Создать комнату
+              </button>
+              <button type="button" className="btn" onClick={() => onStart({ kind: 'local', game: 'heroes', bots: 1 })}>
+                Против бота
+              </button>
+              <button type="button" className="btn hotseat-btn" onClick={() => onStart({ kind: 'local', game: 'heroes', hotseat: true, bots: 0 })}>
                 Вдвоём за одной клавиатурой
               </button>
             </div>
