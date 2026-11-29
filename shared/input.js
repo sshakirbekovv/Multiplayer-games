@@ -7,11 +7,12 @@ export const BTN = {
   A1: 16, // duel: basic attack, race: nitro
   A2: 32, // duel: special move
   A3: 64, // duel: shield
+  A4: 128, // duel: elemental ultimate
 };
 
 // Buttons whose short taps must never be lost between network updates.
 // Each one gets a 4-bit press counter packed into a single integer.
-export const EDGE_BUTTONS = [BTN.UP, BTN.A1, BTN.A2, BTN.DOWN];
+export const EDGE_BUTTONS = [BTN.UP, BTN.A1, BTN.A2, BTN.DOWN, BTN.A4];
 
 export function packEdges(counters) {
   let e = 0;

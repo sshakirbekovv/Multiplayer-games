@@ -189,7 +189,16 @@ function lerpDuel(a, b, f) {
     if (!q) return p;
     return [p[0], p[1], lerp(q[2], p[2], f), lerp(q[3], p[3], f), p[4], p[5]];
   });
-  return { ...b, ps, pr };
+  // Moving ultimates (wave, tornado) glide between snapshots too.
+  const ulA = new Map((a.ul || []).map((u) => [u[0], u]));
+  const ul = (b.ul || []).map((u) => {
+    const q = ulA.get(u[0]);
+    if (!q || (u[1] !== 'w' && u[1] !== 't')) return u;
+    const out = u.slice();
+    out[2] = lerp(q[2], u[2], f);
+    return out;
+  });
+  return { ...b, ps, pr, ul };
 }
 
 function lerpRace(a, b, f) {

@@ -122,6 +122,37 @@ export function play(name, variant = 0) {
       tone(660, 0.1, { vol: 0.05 });
       tone(990, 0.15, { vol: 0.05, delay: 0.1 });
       break;
+    case 'ult':
+      // Rising chord + element colour on top.
+      tone(160, 0.5, { type: 'sawtooth', vol: 0.05, slide: 500 });
+      tone(320, 0.45, { type: 'square', vol: 0.03, slide: 640, delay: 0.05 });
+      if (variant === 0) noise(0.5, { vol: 0.05, freq: 1200, delay: 0.1 });
+      else if (variant === 1) noise(0.7, { vol: 0.05, freq: 700, delay: 0.1 });
+      else if (variant === 2) tone(70, 0.6, { type: 'square', vol: 0.06, slide: -30, delay: 0.1 });
+      else noise(0.7, { vol: 0.04, freq: 3500, delay: 0.1 });
+      break;
+    case 'boom':
+      noise(0.35, { vol: 0.1, freq: 700 });
+      tone(90, 0.3, { type: 'square', vol: 0.05, slide: -50 });
+      break;
+    case 'splash':
+      noise(0.4, { vol: 0.08, freq: 1500 });
+      break;
+    case 'quake':
+      tone(55, 0.35, { type: 'square', vol: 0.05, slide: -15 });
+      noise(0.3, { vol: 0.05, freq: 300 });
+      break;
+    case 'heal':
+      tone(880, 0.12, { type: 'sine', vol: 0.05 });
+      tone(1320, 0.16, { type: 'sine', vol: 0.04, delay: 0.08 });
+      break;
+    case 'skin':
+      noise(0.15, { vol: 0.08, freq: 500 });
+      tone(200, 0.12, { type: 'triangle', vol: 0.05, slide: -100 });
+      break;
+    case 'wind':
+      noise(0.6, { vol: 0.06, freq: 2500 });
+      break;
     case 'win':
       [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, { vol: 0.06, delay: i * 0.12 }));
       break;

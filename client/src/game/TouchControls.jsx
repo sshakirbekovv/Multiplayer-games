@@ -10,6 +10,7 @@ const LAYOUTS = {
       { bit: BTN.DOWN, label: '▼' },
     ],
     right: [
+      { bit: BTN.A4, label: 'Ульта' },
       { bit: BTN.A3, label: 'Щит' },
       { bit: BTN.A2, label: 'Супер' },
       { bit: BTN.A1, label: 'Удар' },

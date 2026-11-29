@@ -5,7 +5,7 @@ import { RoomCore } from '../shared/room.js';
 import { RaceBot } from '../shared/raceBot.js';
 import { DuelBot } from '../shared/duelBot.js';
 import { BTN } from '../shared/input.js';
-import { ELEMENT_IDS } from '../shared/duel.js';
+import { ELEMENT_IDS, ULT_MAX, createDuel, stepDuel, duelSnapshot } from '../shared/duel.js';
 
 const DT = 1 / 60;
 const maxBytes = (o) => Buffer.byteLength(JSON.stringify(o));
@@ -86,6 +86,57 @@ for (const track of ['sunset', 'serpent']) {
   r.setInput('x', 0, 0, 1);
   r.setInput('x', 0, 1, 2); // jump counter +1 while UP already released
   assert.ok(r.players[0].pressed & BTN.UP, 'tap lost');
+  r.setInput('x', 0, 1 | (1 << 16), 3); // ultimate counter (5th edge) +1
+  assert.ok(r.players[0].pressed & BTN.A4, 'ultimate tap lost');
 }
+
+// 5. Every ultimate lands on an opponent who stands still, and none of them
+// recharges the caster's own meter.
+const duelAt = (elA, elB, ax, bx) => {
+  const s = createDuel([{ id: 'a', choice: elA }, { id: 'b', choice: elB }]);
+  s.phase = 'fight';
+  s.timer = 99;
+  Object.assign(s.players[0], { x: ax });
+  Object.assign(s.players[1], { x: bx });
+  return s;
+};
+for (const el of ELEMENT_IDS) {
+  const s = duelAt(el, el === 'fire' ? 'water' : 'fire', 80, 180);
+  const [a, b] = s.players;
+  a.ult = ULT_MAX;
+  let i = 0;
+  for (; i < 400; i++) {
+    stepDuel(s, { a: { held: 0, pressed: i === 0 ? BTN.A4 : 0 } }, DT);
+    if (i > 5 && !s.ults.length && !s.projs.length) break;
+  }
+  assert.ok(i < 400, `${el} ultimate never ended`);
+  assert.ok(b.hp <= 86, `${el} ultimate did too little: ${b.hp}`);
+  assert.ok(a.ult < 10, `${el} ultimate recharged its own meter: ${a.ult}`);
+  assert.ok(maxBytes(duelSnapshot(s)) < 3900);
+}
+
+// 6. Passives: burn, lifesteal, stone skin.
+{
+  const s = duelAt('fire', 'air', 140, 170);
+  for (let i = 0; i < 20; i++) stepDuel(s, { a: { held: i < 2 ? BTN.A1 : 0, pressed: 0 } }, DT);
+  const [, b] = s.players;
+  assert.ok(b.burn > 0, 'fire did not set the target on fire');
+  const hp = b.hp;
+  for (let i = 0; i < 200; i++) stepDuel(s, {}, DT);
+  assert.ok(hp - b.hp >= 5, 'burn did no damage');
+}
+{
+  const s = duelAt('water', 'air', 140, 170);
+  s.players[0].hp = 50;
+  for (let i = 0; i < 20; i++) stepDuel(s, { a: { held: i < 2 ? BTN.A1 : 0, pressed: 0 } }, DT);
+  assert.ok(s.players[0].hp > 50, 'water hit did not heal');
+}
+{
+  const s = duelAt('fire', 'earth', 140, 170);
+  for (let i = 0; i < 20; i++) stepDuel(s, { a: { held: i < 2 ? BTN.A1 : 0, pressed: 0 } }, DT);
+  const [, b] = s.players;
+  assert.ok(b.hp > 95 && b.stun === 0 && b.skinCd > 0, 'stone skin did not soak the first hit');
+}
+console.log('duel: ultimates and passives ok');
 void DuelBot;
 console.log('all checks passed');

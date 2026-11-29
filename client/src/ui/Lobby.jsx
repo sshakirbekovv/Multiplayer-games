@@ -1,15 +1,8 @@
 import { useState } from 'react';
-import { ELEMENT_IDS, ELEMENTS, MOVES } from '@shared/duel.js';
+import { ELEMENT_IDS, ELEMENTS, MOVES, PASSIVES, ULTS } from '@shared/duel.js';
 import { CAR_COLORS, CAR_COLOR_NAMES } from '@shared/race.js';
 import { TRACK_IDS, TRACK_NAMES } from '@shared/tracks.js';
 import { FighterImg, CarImg, copyText } from './bits.jsx';
-
-const PASSIVE = {
-  fire: 'Самые быстрые снаряды',
-  water: 'Ци восстанавливается быстрее',
-  earth: 'Броня: −20% урона',
-  air: 'Двойной прыжок и планирование',
-};
 
 function ElementPicker({ value, onPick, disabled }) {
   return (
@@ -28,7 +21,12 @@ function ElementPicker({ value, onPick, disabled }) {
           <span className="pick-name">{ELEMENTS[el].name}</span>
           <span className="pick-line">J: {MOVES[el].a1.name}</span>
           <span className="pick-line">K: {MOVES[el].a2.name}</span>
-          <span className="pick-line dim">{PASSIVE[el]}</span>
+          <span className="pick-line ult" title={ULTS[el].desc}>
+            I: {ULTS[el].name}
+          </span>
+          <span className="pick-line dim" title={PASSIVES[el].desc}>
+            {PASSIVES[el].name}: {PASSIVES[el].desc}
+          </span>
         </button>
       ))}
     </div>
@@ -164,7 +162,7 @@ export default function Lobby({ conn, onLeave }) {
           ) : game === 'duel' ? (
             mine.map((p, idx) => (
               <div key={p.id} className="pick-block">
-                <h3 className="label">{mine.length > 1 ? `Стихия: ${p.n} (${idx === 0 ? 'WASD + F G H' : 'стрелки + , . /'})` : 'Твоя стихия'}</h3>
+                <h3 className="label">{mine.length > 1 ? `Стихия: ${p.n} (${idx === 0 ? 'WASD + F G H, ульта R' : 'стрелки + , . /, ульта M'})` : 'Твоя стихия'}</h3>
                 <ElementPicker value={p.c} onPick={(el) => conn.setProfile({ choice: el }, p.id)} />
               </div>
             ))

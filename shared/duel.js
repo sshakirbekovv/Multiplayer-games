@@ -28,7 +28,7 @@ export const ELEMENTS = {
 };
 
 // Projectile kinds. Index order matters: snapshots send the index.
-export const PROJ_KINDS = ['fire', 'flame', 'water', 'ice', 'rock', 'gust'];
+export const PROJ_KINDS = ['fire', 'flame', 'water', 'ice', 'rock', 'gust', 'meteor'];
 export const PROJ = {
   fire: { el: 'fire', w: 7, h: 7, speed: 240, life: 1.4, dmg: 8, kb: 150, lift: 60 },
   flame: { el: 'fire', w: 6, h: 6, speed: 170, life: 0.34, dmg: 4, kb: 100, lift: 40 },
@@ -36,6 +36,7 @@ export const PROJ = {
   ice: { el: 'water', w: 12, h: 10, speed: 150, life: 1.25, dmg: 13, kb: 110, lift: 270, ground: true },
   rock: { el: 'earth', w: 9, h: 9, speed: 175, life: 2.0, dmg: 12, kb: 220, lift: 90, grav: 520, vy0: -150 },
   gust: { el: 'air', w: 9, h: 12, speed: 280, life: 0.8, dmg: 5, kb: 340, lift: 110 },
+  meteor: { el: 'fire', w: 9, h: 9, speed: 0, life: 2.2, dmg: 7, kb: 120, lift: 180, meteor: true },
 };
 
 export const MOVES = {
@@ -56,6 +57,34 @@ export const MOVES = {
     a2: { kind: 'dash', cd: 1.0, chi: 24, name: 'Воздушный рывок' },
   },
 };
+
+// Unique passive of every bender.
+export const PASSIVES = {
+  fire: { name: 'Поджог', desc: 'огненные удары поджигают: 2 урона в секунду, 3 с' },
+  water: { name: 'Живая вода', desc: 'водные удары лечат тебя на 40% урона' },
+  earth: { name: 'Каменная кожа', desc: 'раз в 7 с следующий удар: вдвое меньше урона и без отброса' },
+  air: { name: 'Лёгкость', desc: 'двойной прыжок, удерживай прыжок — планирование' },
+};
+
+// Elemental ultimates, charged by the "сила стихии" meter (dealing and taking damage).
+export const ULT_MAX = 100;
+const ULT_DEAL = 1.2; // meter per point of damage dealt (ultimates themselves don't charge it)
+const ULT_TAKE = 0.7; // ...and taken
+export const ULTS = {
+  fire: { kind: 'rain', name: 'Метеоритный дождь', desc: 'на соперника падают 7 метеоров, пробивают платформы над ним' },
+  water: { kind: 'wave', name: 'Цунами', desc: 'волна сносит всех на полу: прыгай или лезь на платформу' },
+  earth: { kind: 'quake', name: 'Землетрясение', desc: 'трижды бьют шипы из-под ног соперника, трещина предупреждает' },
+  air: { kind: 'tornado', name: 'Торнадо', desc: 'смерч затягивает, кружит и отшвыривает соперника' },
+};
+const BURN_TIME = 3;
+const BURN_DPS = 2;
+const LIFESTEAL = 0.4;
+const SKIN_CD = 7;
+export const WAVE_W = 26;
+export const WAVE_H = 34;
+const WAVE_SPEED = 165;
+export const QUAKE_DELAY = 0.42; // crack warning before the spikes come out
+export const TORNADO_TOP = 40;
 
 // Who wins when two projectiles collide.
 const BEATS = { water: 'fire', fire: 'air', air: 'earth', earth: 'water' };
@@ -90,6 +119,10 @@ function spawnState(slot) {
     cast: 0,
     hurt: 0,
     ko: false,
+    burn: 0,
+    burnAcc: 0,
+    burnBy: null,
+    skinCd: 0,
   };
 }
 
@@ -107,12 +140,15 @@ export function createDuel(participants) {
       el: ELEMENTS[p.choice] ? p.choice : ELEMENT_IDS[i],
       slot: i,
       wins: 0,
+      ult: 0, // kept between rounds: a lost round leaves you with a charged ultimate
       ...spawnState(i),
     })),
     projs: [],
     walls: [],
+    ults: [],
     events: [],
     nextId: 1,
+    seed: (0x9e3779b9 ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0,
     roundWinner: null,
     winner: null,
     done: false,
@@ -259,8 +295,40 @@ function collideWalls(p, walls, prevX) {
   }
 }
 
-function addEvent(s, k, x, y, e = 0) {
-  s.events.push({ id: s.nextId++, k, x, y, e, t: s.t });
+// d = damage / heal amount for floating numbers.
+function addEvent(s, k, x, y, e = 0, d = 0) {
+  s.events.push({ id: s.nextId++, k, x, y, e, d, t: s.t });
+}
+
+function rand(s) {
+  let x = s.seed >>> 0 || 1;
+  x ^= x << 13;
+  x ^= x >>> 17;
+  x ^= x << 5;
+  s.seed = x >>> 0;
+  return (s.seed % 100000) / 100000;
+}
+
+function foeOf(s, p) {
+  return s.players.find((q) => q.id !== p.id) || null;
+}
+
+function gainUlt(p, amount) {
+  if (p) p.ult = Math.min(ULT_MAX, p.ult + amount);
+}
+
+// Damage without knockback or stun (burn, tornado spin).
+function dealDamage(s, t, amount, by, element, fromUlt = false) {
+  if (t.ko || t.hp <= 0) return;
+  let d = amount;
+  if (t.shield) {
+    d *= 0.25;
+    t.chi = Math.max(0, t.chi - amount);
+  }
+  t.hp = Math.max(0, t.hp - d);
+  if (!fromUlt) gainUlt(by, d * ULT_DEAL);
+  gainUlt(t, d * ULT_TAKE);
+  addEvent(s, 'dot', t.x, t.y - 14, ELEMENT_IDS.indexOf(element), d);
 }
 
 function spawnProj(s, p, kind, angle = 0) {
@@ -305,9 +373,12 @@ function doSpecial(s, p) {
   addEvent(s, 'cast', p.x, p.y - 8, ELEMENT_IDS.indexOf(p.el));
 }
 
+// extra.by = attacking player (meter, burn, lifesteal); extra.slow = slow seconds;
+// extra.ult = the hit comes from an ultimate (does not recharge the attacker's meter).
 function hitPlayer(s, t, dmg, kbx, lift, element, extra = {}) {
   if (t.inv > 0 || t.ko) return false;
   const E = ELEMENTS[t.el];
+  const by = extra.by || null;
   let d = dmg * E.armor;
   let kx = kbx;
   let ky = lift;
@@ -316,6 +387,13 @@ function hitPlayer(s, t, dmg, kbx, lift, element, extra = {}) {
     kx *= 0.2;
     ky = 0;
     t.chi = Math.max(0, t.chi - dmg * 1.4);
+  } else if (t.el === 'earth' && t.skinCd <= 0) {
+    // Stone skin soaks the hit: half damage, no knockback, no stun.
+    d *= 0.5;
+    kx = 0;
+    ky = 0;
+    t.skinCd = SKIN_CD;
+    addEvent(s, 'skin', t.x, t.y - 8, 2);
   } else {
     t.stun = Math.max(t.stun, 0.18 + Math.min(0.25, Math.abs(kbx) / 1200));
     t.hurt = 0.22;
@@ -328,8 +406,160 @@ function hitPlayer(s, t, dmg, kbx, lift, element, extra = {}) {
     t.onGround = false;
   }
   t.inv = 0.06;
-  addEvent(s, t.shield ? 'block' : 'hit', t.x, t.y - 8, ELEMENT_IDS.indexOf(element));
+  addEvent(s, t.shield ? 'block' : 'hit', t.x, t.y - 8, ELEMENT_IDS.indexOf(element), d);
+  if (!extra.ult) gainUlt(by, d * ULT_DEAL);
+  gainUlt(t, d * ULT_TAKE);
+  if (by && !t.shield) {
+    if (by.el === 'fire' && element === 'fire') {
+      t.burn = BURN_TIME;
+      t.burnBy = by.id;
+    }
+    if (by.el === 'water' && element === 'water' && by.hp > 0) {
+      const heal = Math.min(100 - by.hp, d * LIFESTEAL);
+      if (heal > 0.05) {
+        by.hp += heal;
+        addEvent(s, 'heal', by.x, by.y - 14, 1, heal);
+      }
+    }
+  }
   return true;
+}
+
+function doUlt(s, p) {
+  const kind = ULTS[p.el].kind;
+  const u = { id: s.nextId++, k: kind, owner: p.id, t: 0, n: 0 };
+  if (kind === 'wave') Object.assign(u, { x: p.x - p.face * 6, dir: p.face, hit: false });
+  else if (kind === 'quake') u.marks = [];
+  else if (kind === 'tornado') Object.assign(u, { x: clamp(p.x + p.face * 26, ARENA_L + 10, ARENA_R - 10), vx: 0, life: 3.2, caught: 0, tick: 0, holdY: 0 });
+  s.ults = s.ults.filter((x) => x.owner !== p.id);
+  s.ults.push(u);
+  addEvent(s, 'ult', p.x, p.y - 10, ELEMENT_IDS.indexOf(p.el));
+}
+
+function stepUlts(s, dt) {
+  for (const u of s.ults) {
+    const owner = s.players.find((p) => p.id === u.owner);
+    const foe = owner && foeOf(s, owner);
+    u.t += dt;
+    if (!owner || !foe) {
+      u.dead = true;
+      continue;
+    }
+    if (u.k === 'rain') {
+      // 7 meteors, each aimed near where the opponent is heading.
+      while (u.n < 7 && u.t >= 0.3 + u.n * 0.2) {
+        u.n++;
+        const dir = foe.x >= owner.x ? 1 : -1;
+        const tx = clamp(foe.x + foe.vx * 0.4 + (rand(s) - 0.5) * 60, ARENA_L + 8, ARENA_R - 8);
+        const vy = 260;
+        const fall = (FLOOR_Y + 12) / vy;
+        // Explodes at the opponent's level: it smashes through platforms above them.
+        const gy = foe.onGround ? foe.y : surfaceBelow(tx, foe.y);
+        s.projs.push({ id: s.nextId++, k: 'meteor', owner: owner.id, x: tx - dir * 45 * fall, y: -12, vx: dir * 45, vy, life: PROJ.meteor.life, gy, ult: true });
+      }
+      if (u.n >= 7) u.dead = true;
+    } else if (u.k === 'wave') {
+      u.x += u.dir * WAVE_SPEED * dt;
+      if (u.x < ARENA_L - WAVE_W || u.x > ARENA_R + WAVE_W) u.dead = true;
+      // "Камень пробивает воду": an earth wall breaks the wave.
+      for (const w of s.walls) {
+        if (w.h > 6 && Math.abs(w.x - u.x) * 2 < WAVE_W + WALL_W && w.y > FLOOR_Y - WAVE_H) {
+          u.dead = true;
+          w.hp -= 20;
+          addEvent(s, 'splash', w.x, FLOOR_Y - 16, 1);
+          break;
+        }
+      }
+      if (u.dead) continue;
+      // Washes away enemy projectiles near the floor (boulders roll through).
+      for (const pr of s.projs) {
+        if (pr.owner !== u.owner && pr.k !== 'rock' && pr.life > 0 && Math.abs(pr.x - u.x) * 2 < WAVE_W && pr.y > FLOOR_Y - WAVE_H) {
+          pr.life = 0;
+          addEvent(s, 'clash', pr.x, pr.y, 1);
+        }
+      }
+      if (!u.hit && !foe.ko && Math.abs(foe.x - u.x) * 2 < WAVE_W + PW && foe.y > FLOOR_Y - WAVE_H + 2) {
+        u.hit = hitPlayer(s, foe, 16, u.dir * 280, 220, 'water', { slow: 2, by: owner, ult: true });
+      }
+    } else if (u.k === 'quake') {
+      // Three eruptions; each one is marked by a crack where the opponent stood.
+      while (u.n < 3 && u.t >= 0.15 + u.n * 0.45) {
+        u.n++;
+        const x = clamp(foe.x + foe.vx * 0.2, ARENA_L + 10, ARENA_R - 10);
+        const y = foe.onGround ? foe.y : surfaceBelow(x, foe.y);
+        u.marks.push({ x, y, t: 0, done: false });
+        addEvent(s, 'crack', x, y, 2);
+      }
+      for (const m of u.marks) {
+        m.t += dt;
+        if (!m.done && m.t >= QUAKE_DELAY) {
+          m.done = true;
+          addEvent(s, 'spikes', m.x, m.y - 6, 2);
+          if (!foe.ko && Math.abs(foe.x - m.x) < 14 && foe.y > m.y - 8 && foe.y <= m.y + 1) {
+            hitPlayer(s, foe, 10, (foe.x >= m.x ? 1 : -1) * 70, 330, 'earth', { by: owner, ult: true });
+          }
+        }
+      }
+      u.marks = u.marks.filter((m) => m.t < QUAKE_DELAY + 0.4);
+      if (u.n >= 3 && !u.marks.length) u.dead = true;
+    } else if (u.k === 'tornado') {
+      u.life -= dt;
+      if (u.caught > 0) {
+        // Spin the opponent inside the funnel, then fling them.
+        u.caught += dt;
+        foe.x += (u.x - foe.x) * Math.min(1, 10 * dt);
+        foe.y += (u.holdY - foe.y) * Math.min(1, 5 * dt);
+        foe.vx = 0;
+        foe.vy = 0;
+        foe.onGround = false;
+        foe.stun = Math.max(foe.stun, 0.15);
+        u.tick -= dt;
+        if (u.tick <= 0) {
+          u.tick = 0.25;
+          dealDamage(s, foe, 2.5, owner, 'air', true);
+        }
+        if (u.caught >= 1.25 || foe.hp <= 0) {
+          u.dead = true;
+          foe.inv = 0;
+          hitPlayer(s, foe, 6, (foe.x >= owner.x ? 1 : -1) * 260, 260, 'air', { by: owner, ult: true });
+        }
+      } else {
+        const dx = foe.x - u.x;
+        u.vx = approach(u.vx || 0, Math.sign(dx) * 80, 160 * dt);
+        u.x = clamp(u.x + u.vx * dt, ARENA_L + 10, ARENA_R - 10);
+        if (!foe.ko && foe.dash <= 0) {
+          // Pull is slower than running: you can escape by running away.
+          if (Math.abs(dx) < 46) foe.x = clamp(foe.x - Math.sign(dx) * 55 * dt, ARENA_L + PW / 2, ARENA_R - PW / 2);
+          if (Math.abs(foe.x - u.x) < 9 && foe.y > TORNADO_TOP) {
+            u.caught = 1e-4;
+            u.tick = 0;
+            u.holdY = Math.max(TORNADO_TOP + 16, foe.y - 38);
+            addEvent(s, 'caught', foe.x, foe.y - 8, 3);
+          }
+        }
+        // The funnel swallows enemy projectiles.
+        for (const pr of s.projs) {
+          if (pr.owner !== u.owner && pr.life > 0 && Math.abs(pr.x - u.x) < 12 && pr.y > TORNADO_TOP) {
+            pr.life = 0;
+            addEvent(s, 'clash', pr.x, pr.y, 3);
+          }
+        }
+        if (u.life <= 0) u.dead = true;
+      }
+    }
+  }
+  s.ults = s.ults.filter((u) => !u.dead);
+}
+
+function explodeMeteor(s, pr, groundY) {
+  addEvent(s, 'boom', pr.x, groundY - 4, 0);
+  const by = s.players.find((p) => p.id === pr.owner);
+  for (const t of s.players) {
+    if (t.id === pr.owner || t.ko) continue;
+    if (Math.abs(t.x - pr.x) < 16 + PW / 2 && t.y > groundY - 22 && t.y - PH < groundY + 2) {
+      hitPlayer(s, t, 4, (t.x >= pr.x ? 1 : -1) * 130, 200, 'fire', { by, ult: true });
+    }
+  }
 }
 
 function stepCombat(s, p, held, pressed, dt) {
@@ -342,9 +572,24 @@ function stepCombat(s, p, held, pressed, dt) {
   p.hurt = Math.max(0, p.hurt - dt);
   if (p.shield) p.chi = Math.max(0, p.chi - 26 * dt);
   else p.chi = Math.min(100, p.chi + E.regen * dt);
+  if (p.skinCd > 0) p.skinCd = Math.max(0, p.skinCd - dt);
+  if (p.burn > 0) {
+    p.burn = p.ko ? 0 : Math.max(0, p.burn - dt);
+    p.burnAcc += dt;
+    if (p.burnAcc >= 0.5) {
+      p.burnAcc -= 0.5;
+      dealDamage(s, p, BURN_DPS * 0.5, s.players.find((q) => q.id === p.burnBy), 'fire');
+    }
+  } else p.burnAcc = 0;
   if (p.ko || p.stun > 0 || p.dash > 0 || p.shield) return;
   const want = held | pressed;
-  if (want & BTN.A2 && p.cdA2 <= 0 && p.chi >= M.a2.chi) {
+  if (want & BTN.A4 && p.ult >= ULT_MAX) {
+    doUlt(s, p);
+    p.ult = 0;
+    p.cast = 0.45;
+    p.cdA1 = Math.max(p.cdA1, 0.3);
+    p.cdA2 = Math.max(p.cdA2, 0.3);
+  } else if (want & BTN.A2 && p.cdA2 <= 0 && p.chi >= M.a2.chi) {
     doSpecial(s, p);
     p.cdA2 = M.a2.cd;
     p.chi -= M.a2.chi;
@@ -381,6 +626,25 @@ function stepProjectiles(s, dt) {
           }
         }
       }
+    } else if (d.meteor) {
+      // Falls from the sky and explodes on the floor or on top of a platform.
+      const prevBottom = pr.y + d.h / 2;
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      const bottom = pr.y + d.h / 2;
+      let land = bottom >= FLOOR_Y ? FLOOR_Y : null;
+      if (land == null) {
+        for (const pl of PLATFORMS) {
+          if (pl.y >= (pr.gy ?? 0) - 0.5 && prevBottom <= pl.y + 0.01 && bottom >= pl.y && pr.x > pl.x1 && pr.x < pl.x2) {
+            land = pl.y;
+            break;
+          }
+        }
+      }
+      if (land != null) {
+        pr.life = 0;
+        explodeMeteor(s, pr, land);
+      }
     } else {
       if (d.grav) pr.vy += d.grav * dt;
       pr.x += pr.vx * dt;
@@ -390,7 +654,7 @@ function stepProjectiles(s, dt) {
         addEvent(s, 'shatter', pr.x, FLOOR_Y - 3, 2);
       }
     }
-    if (pr.x < ARENA_L - 4 || pr.x > ARENA_R + 4 || pr.y < -20) pr.life = 0;
+    if (pr.x < ARENA_L - 4 || pr.x > ARENA_R + 4 || pr.y < -20 || pr.y > DUEL_H + 10) pr.life = 0;
     if (pr.life <= 0) continue;
 
     for (const w of s.walls) {
@@ -407,8 +671,9 @@ function stepProjectiles(s, dt) {
     for (const t of players) {
       if (t.id === pr.owner || t.ko) continue;
       if (overlap(pr.x, pr.y, d.w, d.h, t.x, t.y - PH / 2, PW, PH)) {
-        const dir = Math.sign(pr.vx) || (t.x > pr.x ? 1 : -1);
-        if (hitPlayer(s, t, d.dmg, dir * d.kb, d.lift, d.el, { slow: d.slow })) pr.life = 0;
+        const dir = (d.meteor ? 0 : Math.sign(pr.vx)) || (t.x > pr.x ? 1 : -1);
+        const by = players.find((q) => q.id === pr.owner);
+        if (hitPlayer(s, t, d.dmg, dir * d.kb, d.lift, d.el, { slow: d.slow, by, ult: !!pr.ult })) pr.life = 0;
         break;
       }
     }
@@ -449,7 +714,7 @@ function stepWalls(s, dt) {
           if (t.id === w.owner) continue;
           if (Math.abs(t.x - w.x) * 2 < PW + WALL_W + 4 && t.y > w.y - w.h - 2 && t.y - PH < w.y) {
             w.hitDone = true;
-            hitPlayer(s, t, 7, (t.x >= w.x ? 1 : -1) * 160, 280, 'earth');
+            hitPlayer(s, t, 7, (t.x >= w.x ? 1 : -1) * 160, 280, 'earth', { by: s.players.find((q) => q.id === w.owner) });
           }
         }
       }
@@ -466,6 +731,7 @@ function resetRound(s) {
   s.players.forEach((p, i) => Object.assign(p, spawnState(i)));
   s.projs = [];
   s.walls = [];
+  s.ults = [];
   s.roundTime = ROUND_TIME;
   s.roundWinner = null;
 }
@@ -490,11 +756,12 @@ export function stepDuel(s, inputs, dt) {
       const t = p === a ? b : a;
       if (t && overlap(p.x, p.y - PH / 2, PW + 4, PH, t.x, t.y - PH / 2, PW, PH)) {
         p.dashHit = true;
-        hitPlayer(s, t, 7, p.face * 260, 160, 'air');
+        hitPlayer(s, t, 7, p.face * 260, 160, 'air', { by: p });
       }
     }
   }
 
+  stepUlts(s, dt);
   stepProjectiles(s, dt);
   stepWalls(s, dt);
 
@@ -609,11 +876,22 @@ export function duelSnapshot(s, acks) {
       sw: r2(p.slow),
       c1: r2(Math.max(0, p.cdA1)),
       c2: r2(Math.max(0, p.cdA2)),
+      u: Math.floor(p.ult),
+      bn: p.burn > 0 ? 1 : 0,
+      sk: p.el === 'earth' && p.skinCd <= 0 ? 1 : 0,
       q: (acks && acks[p.id]) || 0,
     })),
     pr: s.projs.map((p) => [p.id, PROJ_KINDS.indexOf(p.k), r1(p.x), r1(p.y), r1(p.vx), r1(p.vy)]),
     wl: s.walls.map((w) => [w.id, r1(w.x), r1(w.y), r1(w.h), Math.ceil(w.hp)]),
-    ev: s.events.map((e) => [e.id, e.k, r1(e.x), r1(e.y), e.e]),
+    // Active ultimates: wave [id,'w',x,dir], tornado [id,'t',x,caught,life],
+    // quake [id,'q',[[x,y,age],...]], meteor rain [id,'r',age].
+    ul: s.ults.map((u) => {
+      if (u.k === 'wave') return [u.id, 'w', r1(u.x), u.dir];
+      if (u.k === 'tornado') return [u.id, 't', r1(u.x), u.caught > 0 ? 1 : 0, r1(Math.max(0, u.life))];
+      if (u.k === 'quake') return [u.id, 'q', u.marks.map((m) => [r1(m.x), r1(m.y), r2(m.t)])];
+      return [u.id, 'r', r2(u.t)];
+    }),
+    ev: s.events.map((e) => [e.id, e.k, r1(e.x), r1(e.y), e.e, r1(e.d || 0)]),
   };
 }
 

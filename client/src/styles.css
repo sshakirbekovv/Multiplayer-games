@@ -569,6 +569,9 @@ b {
 .pick-line.dim {
   color: var(--muted);
 }
+.pick-line.ult {
+  color: #ffd25e;
+}
 .swatches {
   display: flex;
   flex-wrap: wrap;

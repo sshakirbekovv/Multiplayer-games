@@ -1,4 +1,4 @@
-import { DUEL_W, DUEL_H, FLOOR_Y, PLATFORMS, PROJ_KINDS, ST, ELEMENTS, MOVES, WINS_NEEDED } from '@shared/duel.js';
+import { DUEL_W, DUEL_H, FLOOR_Y, PLATFORMS, PROJ_KINDS, ST, ELEMENTS, MOVES, WINS_NEEDED, ULTS, ULT_MAX, WAVE_W, WAVE_H, QUAKE_DELAY, TORNADO_TOP } from '@shared/duel.js';
 import { rng } from '@shared/util.js';
 import { fighterSprite, makeCanvas, ELEMENT_COLORS } from './sprites.js';
 import { Particles, Seen } from './particles.js';
@@ -161,20 +161,66 @@ export function createDuelRenderer(opts = {}) {
   const seen = new Seen();
   const seenProj = new Seen();
   let lastPhase = null;
-  let banner = null; // { text, sub, until, color }
+  let banner = null; // { text, sub, until, color, size, y }
+  let flash = null; // { until, color } — screen flash when an ultimate goes off
   let shake = 0;
+  const nums = []; // floating damage / heal numbers { x, y, text, color, t0 }
 
-  function onEvent(e) {
-    const [, k, x, y, v] = e;
+  function number(x, y, d, color, prefix = '', now) {
+    if (!(d > 0.05)) return;
+    const v = d < 1 ? d.toFixed(1) : String(Math.round(d));
+    nums.push({ x: x + (Math.random() - 0.5) * 6, y, text: prefix + v, color, t0: now });
+    if (nums.length > 30) nums.shift();
+  }
+
+  function onEvent(e, now) {
+    const [, k, x, y, v, d] = e;
     const el = ELS[v] || 'fire';
     const C = ELEMENT_COLORS[el];
     if (k === 'hit') {
       fx.burst(x, y, 14, [C.light, C.main, '#ffffff'], 90, 0.45, 160);
       sfx('hit');
       shake = Math.max(shake, 2);
+      number(x, y - 10, d, '#ffffff', '', now);
     } else if (k === 'block') {
       fx.burst(x, y, 8, ['#ffffff', C.light], 60, 0.3, 60);
       sfx('block');
+      number(x, y - 10, d, '#a99fc6', '', now);
+    } else if (k === 'dot') {
+      number(x, y, d, el === 'fire' ? '#ff9a3c' : C.light, '', now);
+      fx.burst(x, y + 6, 3, [C.main, C.light], 30, 0.3, -30);
+    } else if (k === 'heal') {
+      number(x, y, d, '#6be38f', '+', now);
+      fx.burst(x, y + 6, 8, ['#6be38f', '#bfe6ff'], 30, 0.5, -40);
+      sfx('heal');
+    } else if (k === 'skin') {
+      fx.burst(x, y, 14, ['#9c7a52', '#c9a56e', '#5a4128'], 70, 0.5, 220, 2);
+      sfx('skin');
+    } else if (k === 'ult') {
+      const U = ULTS[el];
+      banner = { text: `${U.name.toUpperCase()}!`, until: now + 1200, color: C.light, size: 9, y: 40 };
+      flash = { until: now + 280, color: C.main };
+      shake = Math.max(shake, 3);
+      fx.burst(x, y, 28, [C.light, C.main, '#ffffff'], 90, 0.6, -20);
+      sfx('ult', v);
+    } else if (k === 'boom') {
+      fx.burst(x, y, 22, ['#ffd36b', '#ff7a2f', '#b8322a', '#ffffff'], 100, 0.5, 160, 2);
+      sfx('boom');
+      shake = Math.max(shake, 2.5);
+    } else if (k === 'splash') {
+      fx.burst(x, y, 24, ['#3f9bff', '#bfe6ff', '#ffffff'], 90, 0.6, 260);
+      sfx('splash');
+    } else if (k === 'crack') {
+      fx.burst(x, y - 1, 6, ['#9c7a4a', '#5a4128'], 30, 0.4, 200);
+      sfx('quake');
+      shake = Math.max(shake, 1.5);
+    } else if (k === 'spikes') {
+      fx.burst(x, y, 18, ['#9c7a4a', '#5a4128', '#d9c27a'], 90, 0.6, 280, 2);
+      sfx('clash');
+      shake = Math.max(shake, 3.5);
+    } else if (k === 'caught') {
+      fx.burst(x, y, 16, ['#ffffff', '#bff3ee'], 70, 0.5, -20);
+      sfx('wind');
     } else if (k === 'clash') {
       fx.burst(x, y, 16, [C.light, '#ffffff', C.main], 80, 0.4, 40);
       sfx('clash');
@@ -200,7 +246,7 @@ export function createDuelRenderer(opts = {}) {
     const Y = Math.round(y);
     const dir = vx >= 0 ? 1 : -1;
     const flick = Math.floor(now / 60 + id) % 2;
-    if (seenProj.fresh(id) && kind !== 'flame') {
+    if (seenProj.fresh(id) && kind !== 'flame' && kind !== 'meteor') {
       sfx('shoot', ['fire', 'water', 'earth', 'air'].indexOf(kind === 'ice' ? 'water' : kind === 'rock' ? 'earth' : kind === 'gust' ? 'air' : kind));
     }
     if (kind === 'fire' || kind === 'flame') {
@@ -243,6 +289,22 @@ export function createDuelRenderer(opts = {}) {
       g.fillStyle = '#b8935f';
       g.fillRect(X - 2 + flick, Y - 3, 3, 2);
       if (Math.random() < 0.3) fx.add(x, y + 3, 0, 20, 0.3, '#8a6a42', 1, 200);
+    } else if (kind === 'meteor') {
+      // A falling fireball with a long smoky tail.
+      g.fillStyle = '#5a1712';
+      g.fillRect(X - 5, Y - 3, 10, 7);
+      g.fillRect(X - 3, Y - 5, 6, 11);
+      g.fillStyle = '#b8322a';
+      g.fillRect(X - 4, Y - 3, 8, 6);
+      g.fillRect(X - 3, Y - 4, 6, 8);
+      g.fillStyle = '#ff7a2f';
+      g.fillRect(X - 3, Y - 2, 6, 5);
+      g.fillStyle = flick ? '#ffd36b' : '#fff2b0';
+      g.fillRect(X - 1, Y, 3, 3);
+      for (let i = 0; i < 2; i++) {
+        fx.add(x - dir * 2 + (Math.random() - 0.5) * 5, y - 4 - Math.random() * 4, -dir * 15, -40 - Math.random() * 30, 0.4, Math.random() < 0.5 ? '#ff7a2f' : '#ffd36b', 1, 0);
+      }
+      if (Math.random() < 0.5) fx.add(x, y - 6, (Math.random() - 0.5) * 10, -30, 0.7, '#4a3a4a', 2, 0);
     } else if (kind === 'gust') {
       g.fillStyle = '#5bc7c0';
       g.fillRect(X - dir * 1, Y - 6, 2, 12);
@@ -276,6 +338,89 @@ export function createDuelRenderer(opts = {}) {
       g.fillRect(X + 3, top + 3, 1, 4);
       g.fillRect(X + 4, top + 7, 1, 3);
       g.fillRect(X + 5, top + 10, 1, 4);
+    }
+  }
+
+  function drawWave(g, x, dir, now) {
+    const X0 = Math.round(x - WAVE_W / 2);
+    for (let i = 0; i < WAVE_W; i++) {
+      const f = dir > 0 ? i / (WAVE_W - 1) : 1 - i / (WAVE_W - 1); // 0 = back, 1 = crest side
+      const prof = f < 0.72 ? 0.3 + 0.7 * (f / 0.72) : 1 - ((f - 0.72) / 0.28) * 0.4;
+      const h = Math.max(2, Math.round(WAVE_H * prof + Math.sin(now / 90 + i * 0.7) * 1.2));
+      const top = FLOOR_Y - h;
+      const cx = X0 + i;
+      g.fillStyle = '#1f4fa0';
+      g.fillRect(cx, top, 1, h);
+      g.fillStyle = '#3f9bff';
+      g.fillRect(cx, top, 1, Math.round(h * 0.55));
+      g.fillStyle = '#7cc4ff';
+      g.fillRect(cx, top, 1, 3);
+      if ((i + Math.floor(now / 80)) % 3) {
+        g.fillStyle = '#ffffff';
+        g.fillRect(cx, top, 1, 1);
+      }
+    }
+    // Curling white lip over the front.
+    g.fillStyle = '#e4f7ff';
+    const lipX = dir > 0 ? X0 + WAVE_W : X0 - 1;
+    for (let k = 0; k < 5; k++) g.fillRect(lipX + dir * k, Math.round(FLOOR_Y - WAVE_H + 2 + k * 1.6), 1, 2);
+    if (Math.random() < 0.9) {
+      fx.add(lipX + dir * 3, FLOOR_Y - WAVE_H + Math.random() * 6, dir * (20 + Math.random() * 40), -30 - Math.random() * 30, 0.5, Math.random() < 0.5 ? '#ffffff' : '#bfe6ff', 1, 220);
+    }
+  }
+
+  function drawTornado(g, x, caught, life, now) {
+    g.globalAlpha = 0.85 * Math.min(1, life / 0.4);
+    for (let y = TORNADO_TOP; y < FLOOR_Y; y += 2) {
+      const f = (FLOOR_Y - y) / (FLOOR_Y - TORNADO_TOP); // 0 bottom, 1 top
+      const w = 4 + f * 26;
+      const cx = x + Math.sin(now / 160 + y * 0.06) * (2 + f * 4);
+      const ph = now / 70 + y * 0.35;
+      const a = (Math.sin(ph) + 1) / 2;
+      const b = (Math.cos(ph) + 1) / 2;
+      g.fillStyle = Math.floor(y / 2) % 3 === 0 ? '#ffffff' : caught ? '#d9f7f3' : '#bff3ee';
+      g.fillRect(Math.round(cx - w / 2), y, Math.max(1, Math.round(w * (0.25 + 0.35 * a))), 1);
+      g.fillStyle = '#5bc7c0';
+      g.fillRect(Math.round(cx + w / 2 - w * 0.4 * b), y + 1, Math.max(1, Math.round(w * 0.4 * b)), 1);
+    }
+    g.globalAlpha = 1;
+    if (Math.random() < 0.8) {
+      const yy = TORNADO_TOP + Math.random() * (FLOOR_Y - TORNADO_TOP);
+      const f = (FLOOR_Y - yy) / (FLOOR_Y - TORNADO_TOP);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      fx.add(x + side * (4 + f * 13), yy, -side * 40, -25, 0.35, Math.random() < 0.4 ? '#9c7a4a' : '#ffffff', 1, 0);
+    }
+  }
+
+  function drawQuake(g, marks, now) {
+    for (const [x, y, t] of marks) {
+      const X = Math.round(x);
+      const Y = Math.round(y);
+      if (t < QUAKE_DELAY) {
+        // Warning crack, widening and glowing.
+        const w = Math.round(6 + (t / QUAKE_DELAY) * 22);
+        for (let i = -Math.floor(w / 2); i < Math.ceil(w / 2); i++) {
+          g.fillStyle = '#1b1208';
+          g.fillRect(X + i, Y - (i & 2 ? 0 : 1), 1, 1);
+        }
+        if (Math.floor(now / 70) % 2) {
+          g.fillStyle = '#d9c27a';
+          g.fillRect(X - Math.floor(w / 2), Y - 2, w, 1);
+        }
+      } else {
+        const a = t - QUAKE_DELAY;
+        const k = Math.min(1, a / 0.07) * (a > 0.25 ? Math.max(0, 1 - (a - 0.25) / 0.15) : 1);
+        for (const [ox, hh] of [[-10, 12], [-5, 20], [0, 27], [5, 18], [10, 11]]) {
+          const H = Math.round(hh * k);
+          for (let r = 0; r < H; r++) {
+            const half = Math.round(2.5 * (1 - r / H));
+            g.fillStyle = r > H - 3 ? '#c9a56e' : '#7a5a3a';
+            g.fillRect(X + ox - half, Y - 1 - r, half * 2 + 1, 1);
+            g.fillStyle = '#9c7a52';
+            g.fillRect(X + ox - half, Y - 1 - r, 1, 1);
+          }
+        }
+      }
     }
   }
 
@@ -320,6 +465,23 @@ export function createDuelRenderer(opts = {}) {
       g.globalAlpha = 1;
     }
     if (p.sw > 0 && Math.random() < 0.3) fx.add(p.x + (Math.random() - 0.5) * 8, p.y - 14, 0, 20, 0.5, '#7cc4ff', 1, 60);
+    if (p.bn && Math.random() < 0.6) {
+      fx.add(p.x + (Math.random() - 0.5) * 9, p.y - 3 - Math.random() * 12, (Math.random() - 0.5) * 6, -18 - Math.random() * 16, 0.4, Math.random() < 0.5 ? '#ff7a2f' : '#ffd36b', 1, -20);
+    }
+    if (p.sk && p.st !== ST.KO) {
+      // Stone skin ready: three pebbles orbit the earth bender.
+      for (let k = 0; k < 3; k++) {
+        const ang = now / 450 + (k * Math.PI * 2) / 3;
+        const px = Math.round(p.x + Math.cos(ang) * 9);
+        const py = Math.round(p.y - 8 + Math.sin(ang) * 4);
+        g.fillStyle = '#3e2c1c';
+        g.fillRect(px - 1, py - 1, 3, 3);
+        g.fillStyle = '#9c7a52';
+        g.fillRect(px - 1, py - 1, 2, 2);
+        g.fillStyle = '#c9a56e';
+        g.fillRect(px - 1, py - 1, 1, 1);
+      }
+    }
     if (isSelf) {
       g.fillStyle = '#ffe08a';
       const ay = Math.round(p.y - 22 + Math.sin(now / 180));
@@ -364,7 +526,7 @@ export function createDuelRenderer(opts = {}) {
         }
         lastPhase = snap.ph;
       }
-      for (const e of snap.ev || []) if (seen.fresh(e[0])) onEvent(e);
+      for (const e of snap.ev || []) if (seen.fresh(e[0])) onEvent(e, now);
 
       shake = Math.max(0, shake - dt * 12);
       const sx = shake > 0 ? Math.round((Math.random() - 0.5) * shake) : 0;
@@ -375,10 +537,27 @@ export function createDuelRenderer(opts = {}) {
       // Drifting embers
       if (Math.random() < 0.15) fx.add(Math.random() * DUEL_W, DUEL_H, (Math.random() - 0.5) * 6, -12 - Math.random() * 10, 4, Math.random() < 0.5 ? '#ffb35c' : '#ff7a6a', 1, 0);
       for (const w of snap.wl || []) drawWall(g, w);
+      const ul = snap.ul || [];
+      if (ul.some((u) => u[1] === 'r')) {
+        // Meteor rain: the sky glows red.
+        g.fillStyle = 'rgba(255, 70, 30, 0.12)';
+        g.fillRect(0, 0, DUEL_W, FLOOR_Y);
+      }
+      for (const u of ul) if (u[1] === 'q') drawQuake(g, u[2], now);
       for (const p of snap.ps) drawFighter(g, p, now, p.id === selfId);
+      for (const u of ul) {
+        if (u[1] === 'w') drawWave(g, u[2], u[3], now);
+        else if (u[1] === 't') drawTornado(g, u[2], u[3], u[4], now);
+      }
       for (const pr of snap.pr || []) drawProjectile(g, pr, now);
       fx.draw(g);
       g.restore();
+      if (flash && now < flash.until) {
+        g.globalAlpha = ((flash.until - now) / 280) * 0.35;
+        g.fillStyle = flash.color;
+        g.fillRect(0, 0, DUEL_W, DUEL_H);
+        g.globalAlpha = 1;
+      }
 
       // Bars (pixel style)
       const [a, b] = snap.ps;
@@ -388,6 +567,10 @@ export function createDuelRenderer(opts = {}) {
         const C = ELEMENT_COLORS[p.el];
         bar(g, x, 14, 112, 6, p.hp / 100, p.hp > 30 ? '#6be38f' : '#ff5d6c', '#3a2140', left ? 1 : -1);
         bar(g, left ? x : x + 32, 23, 80, 3, p.chi / 100, C.main, '#2a2350', left ? 1 : -1);
+        // Elemental power: the ultimate meter.
+        const ready = p.u >= ULT_MAX;
+        const glow = Math.floor(now / 150) % 2 ? '#fff3c4' : '#ffd25e';
+        bar(g, left ? x : x + 32, 28, 80, 2, (p.u || 0) / ULT_MAX, ready ? glow : '#c9a24a', '#2a2350', left ? 1 : -1);
         for (let i = 0; i < WINS_NEEDED; i++) {
           const px = left ? x + 116 + i * 7 : x - 10 - i * 7;
           g.fillStyle = '#120d24';
@@ -404,8 +587,8 @@ export function createDuelRenderer(opts = {}) {
       const [a, b] = snap.ps;
       if (a) h.text(a.n, 10, 3, { size: 5, color: '#f4ead7' });
       if (b) h.text(b.n, DUEL_W - 10, 3, { size: 5, color: '#f4ead7', align: 'right' });
-      if (a) h.text(ELEMENTS[a.el].name, 10, 29, { size: 4, color: ELEMENT_COLORS[a.el].light });
-      if (b) h.text(ELEMENTS[b.el].name, DUEL_W - 10, 29, { size: 4, color: ELEMENT_COLORS[b.el].light, align: 'right' });
+      if (a) h.text(ELEMENTS[a.el].name, 10, 32, { size: 4, color: ELEMENT_COLORS[a.el].light });
+      if (b) h.text(ELEMENTS[b.el].name, DUEL_W - 10, 32, { size: 4, color: ELEMENT_COLORS[b.el].light, align: 'right' });
       h.text(String(snap.rt ?? ''), DUEL_W / 2, 6, { size: 10, color: snap.rt <= 10 ? '#ff5d6c' : '#ffe08a', align: 'center' });
       h.text(`Раунд ${snap.rd}`, DUEL_W / 2, 20, { size: 4, color: '#a99fc6', align: 'center' });
 
@@ -418,9 +601,25 @@ export function createDuelRenderer(opts = {}) {
           color: ready ? ELEMENT_COLORS[me.el].light : '#7d7299',
           align: 'center',
         });
+        if (me.u >= ULT_MAX) {
+          h.text(`УЛЬТА: ${ULTS[me.el].name}`, DUEL_W / 2, DUEL_H - 17, {
+            size: 4,
+            color: Math.floor(now / 200) % 2 ? '#fff3c4' : '#ffd25e',
+            align: 'center',
+          });
+        }
+      }
+      for (let i = nums.length - 1; i >= 0; i--) {
+        const n = nums[i];
+        const age = (now - n.t0) / 900;
+        if (age >= 1 || age < 0) {
+          nums.splice(i, 1);
+          continue;
+        }
+        h.text(n.text, n.x, n.y - age * 14, { size: 4, color: n.color, align: 'center', alpha: 1 - age * age });
       }
       if (banner && now < banner.until) {
-        h.text(banner.text, DUEL_W / 2, 66, { size: 14, color: banner.color, align: 'center' });
+        h.text(banner.text, DUEL_W / 2, banner.y ?? 66, { size: banner.size || 14, color: banner.color, align: 'center' });
         if (banner.sub) h.text(banner.sub, DUEL_W / 2, 88, { size: 6, color: '#f4ead7', align: 'center' });
       }
     },

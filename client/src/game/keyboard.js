@@ -31,7 +31,7 @@ export function endFrame() {
 const GAME_KEYS = new Set([
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD',
   'KeyJ', 'KeyK', 'KeyL', 'KeyZ', 'KeyX', 'KeyC', 'KeyF', 'KeyG', 'KeyH', 'Comma', 'Period', 'Slash',
-  'ShiftLeft', 'ShiftRight', 'Numpad1', 'Numpad2', 'Numpad3',
+  'ShiftLeft', 'ShiftRight', 'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'KeyI', 'KeyV', 'KeyR', 'KeyM',
 ]);
 
 if (typeof window !== 'undefined') {
@@ -43,9 +43,9 @@ if (typeof window !== 'undefined') {
 const any = (...codes) => codes.some((c) => down.has(c) || tapped.has(c));
 
 // Schemes:
-//  solo  — WASD or arrows; J/K/L or Z/X/C for actions; Space jumps (duel) / nitro (race)
-//  left  — hot-seat player 1: WASD + F/G/H
-//  right — hot-seat player 2: arrows + , . /  (or Numpad 1/2/3)
+//  solo  — WASD or arrows; J/K/L/I or Z/X/C/V for actions; Space jumps (duel) / nitro (race)
+//  left  — hot-seat player 1: WASD + F/G/H, R = ultimate
+//  right — hot-seat player 2: arrows + , . /  (or Numpad 1/2/3), M or Numpad 4 = ultimate
 export function readBits(scheme, game) {
   let b = 0;
   if (scheme === 'solo') {
@@ -58,6 +58,7 @@ export function readBits(scheme, game) {
       if (any('KeyJ', 'KeyZ')) b |= BTN.A1;
       if (any('KeyK', 'KeyX')) b |= BTN.A2;
       if (any('KeyL', 'KeyC')) b |= BTN.A3;
+      if (any('KeyI', 'KeyV')) b |= BTN.A4;
     } else if (any('Space', 'ShiftLeft', 'ShiftRight', 'KeyJ', 'KeyZ')) b |= BTN.A1;
     b |= touchBits;
   } else if (scheme === 'left') {
@@ -68,6 +69,7 @@ export function readBits(scheme, game) {
     if (any('KeyF')) b |= BTN.A1;
     if (any('KeyG')) b |= BTN.A2;
     if (any('KeyH')) b |= BTN.A3;
+    if (game === 'duel' && any('KeyR')) b |= BTN.A4;
     if (game === 'race' && any('ShiftLeft')) b |= BTN.A1;
   } else if (scheme === 'right') {
     if (any('ArrowLeft')) b |= BTN.LEFT;
@@ -77,6 +79,7 @@ export function readBits(scheme, game) {
     if (any('Comma', 'Numpad1')) b |= BTN.A1;
     if (any('Period', 'Numpad2')) b |= BTN.A2;
     if (any('Slash', 'Numpad3')) b |= BTN.A3;
+    if (game === 'duel' && any('KeyM', 'Numpad4')) b |= BTN.A4;
     if (game === 'race' && any('ShiftRight')) b |= BTN.A1;
   }
   return b;

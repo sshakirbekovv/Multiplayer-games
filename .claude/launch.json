@@ -1,0 +1,14 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pixel-arena-lan",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "lan"
+      ],
+      "port": 3001
+    }
+  ]
+}
