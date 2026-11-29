@@ -782,23 +782,29 @@ b {
 .touch-right {
   right: calc(12px + env(safe-area-inset-right, 0px));
 }
-/* Fights, left thumb: a fixed round pad with arrows, 8 directions. The zone
-   around it is a bit bigger so a thumb that lands near the ring still counts. */
+/* Fights: two control columns beside the arena (GameCanvas fits the arena
+   between them, see touchColumn), so thumbs never cover a fighter. */
+.touch-mode {
+  --col: clamp(110px, 18vw, 170px);
+}
+/* Left column: the pad rests at the bottom and jumps under the thumb when
+   touched anywhere in the column. */
 .touch-pad-zone {
   position: absolute;
-  left: calc(4px + env(safe-area-inset-left, 0px));
+  left: env(safe-area-inset-left, 0px);
   bottom: env(safe-area-inset-bottom, 0px);
-  width: calc(200 * var(--u));
-  height: calc(200 * var(--u));
+  width: var(--col);
+  height: 78%;
   pointer-events: auto;
   touch-action: none;
 }
 .pad {
   position: absolute;
-  left: calc(24 * var(--u));
-  bottom: calc(22 * var(--u));
-  width: calc(154 * var(--u));
-  height: calc(154 * var(--u));
+  left: 50%;
+  bottom: calc(var(--col) * 0.1);
+  width: calc(var(--col) * 0.84);
+  height: calc(var(--col) * 0.84);
+  transform: translateX(-50%);
   box-sizing: border-box;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(20, 16, 42, 0.22) 0 56%, rgba(20, 16, 42, 0.48) 57%);
@@ -807,12 +813,14 @@ b {
   pointer-events: none;
 }
 .pad.active {
+  bottom: auto;
+  transform: translate(-50%, -50%);
   border-color: rgba(255, 240, 200, 0.7);
 }
 .pad-arrow {
   position: absolute;
-  width: calc(30 * var(--u));
-  height: calc(30 * var(--u));
+  width: 20%;
+  height: 20%;
   display: grid;
   place-items: center;
   color: rgba(244, 234, 215, 0.72);
@@ -826,33 +834,27 @@ b {
   color: #ffe08a;
 }
 .pad-up {
-  left: 50%;
-  top: calc(6 * var(--u));
-  transform: translateX(-50%);
+  left: 40%;
+  top: 4%;
 }
 .pad-down {
-  left: 50%;
-  bottom: calc(6 * var(--u));
-  transform: translateX(-50%);
+  left: 40%;
+  bottom: 4%;
 }
 .pad-left {
-  top: 50%;
-  left: calc(6 * var(--u));
-  transform: translateY(-50%);
+  top: 40%;
+  left: 4%;
 }
 .pad-right {
-  top: 50%;
-  right: calc(6 * var(--u));
-  transform: translateY(-50%);
+  top: 40%;
+  right: 4%;
 }
 .pad-knob {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(64 * var(--u));
-  height: calc(64 * var(--u));
-  margin-left: calc(-32 * var(--u));
-  margin-top: calc(-32 * var(--u));
+  left: 29%;
+  top: 29%;
+  width: 42%;
+  height: 42%;
   box-sizing: border-box;
   border-radius: 50%;
   background: rgba(244, 234, 215, 0.3);
@@ -862,9 +864,13 @@ b {
 .pad.active .pad-knob {
   background: rgba(255, 224, 138, 0.5);
 }
+/* Right column: big attack in the corner, super and block around it, the
+   ultimate on top. Sizes follow the column width. */
 .touch-fight .touch-right {
-  width: calc(256 * var(--u));
-  height: calc(190 * var(--u));
+  right: env(safe-area-inset-right, 0px);
+  bottom: env(safe-area-inset-bottom, 0px);
+  width: var(--col);
+  height: calc(var(--col) * 1.45);
 }
 .touch-race .touch-right {
   width: calc(188 * var(--u));
@@ -959,41 +965,33 @@ b {
     box-shadow: 0 0 0 5px rgba(255, 210, 94, 0.35), inset 0 -3px 0 rgba(0, 0, 0, 0.25);
   }
 }
-/* Fight buttons, from the cluster's bottom-right corner: big attack in the
-   corner, big super beside it, jump above attack, block between them, the
-   ultimate apart so it isn't pressed by accident. */
+/* Fight buttons, in column widths from the column's bottom-right corner. */
 .tb-atk {
-  right: calc(8 * var(--u));
-  bottom: calc(6 * var(--u));
-  width: calc(96 * var(--u));
-  height: calc(96 * var(--u));
+  right: calc(var(--col) * 0.04);
+  bottom: calc(var(--col) * 0.04);
+  width: calc(var(--col) * 0.62);
+  height: calc(var(--col) * 0.62);
   background: rgba(255, 122, 47, 0.34);
   background: color-mix(in srgb, var(--tint, #ff7a2f) 36%, transparent);
   border-color: rgba(255, 255, 255, 0.5);
 }
 .tb-sup {
-  right: calc(112 * var(--u));
-  bottom: calc(4 * var(--u));
-  width: calc(80 * var(--u));
-  height: calc(80 * var(--u));
-}
-.tb-jmp {
-  right: calc(16 * var(--u));
-  bottom: calc(112 * var(--u));
-  width: calc(72 * var(--u));
-  height: calc(72 * var(--u));
+  right: calc(var(--col) * 0.56);
+  bottom: calc(var(--col) * 0.48);
+  width: calc(var(--col) * 0.42);
+  height: calc(var(--col) * 0.42);
 }
 .tb-blk {
-  right: calc(107 * var(--u));
-  bottom: calc(97 * var(--u));
-  width: calc(62 * var(--u));
-  height: calc(62 * var(--u));
+  right: calc(var(--col) * 0.06);
+  bottom: calc(var(--col) * 0.74);
+  width: calc(var(--col) * 0.42);
+  height: calc(var(--col) * 0.42);
 }
 .tb-ult {
-  right: calc(186 * var(--u));
-  bottom: calc(88 * var(--u));
-  width: calc(64 * var(--u));
-  height: calc(64 * var(--u));
+  right: calc(var(--col) * 0.5);
+  bottom: calc(var(--col) * 0.98);
+  width: calc(var(--col) * 0.44);
+  height: calc(var(--col) * 0.44);
 }
 /* Race, right thumb: the item in the corner, nitro beside it, brake above. */
 .touch-race .tb-main {
@@ -1158,6 +1156,10 @@ button.fs-prompt {
      sized by the screen width so pad and buttons don't overlap. */
   .touch-mode {
     --u: clamp(0.62px, 0.2vw, 0.95px);
+  }
+  /* ...and the pad only reacts below the picture. */
+  .touch-pad-zone {
+    height: 36%;
   }
   .touch-mode .game-canvas {
     height: 62%;

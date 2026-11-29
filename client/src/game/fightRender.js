@@ -14,15 +14,19 @@
 //   fighterExtras(g, p, now, ctx)
 //   superHint(me)                { name, ready }
 //   ambient(fx, frame)           optional particles every frame
+//   skyTop, wingShade            sky above the arena when the frame is taller, and the
+//                                shade buildArena puts over the scenery past the walls
 import { DUEL_W, DUEL_H, FLOOR_Y, ST, WINS_NEEDED, ULT_MAX } from '@shared/duel.js';
 import { fighterSprite } from './sprites.js';
 import { Particles, Seen } from './particles.js';
 import { play } from './sfx.js';
 
 // Scenery past the arena walls on each side: wide phone screens show it
-// instead of black bars. The arena itself stays DUEL_W wide.
-export const WING = 64;
+// instead of black bars (and the touch controls sit over it, not over the
+// fight). The arena itself stays DUEL_W wide.
+export const WING = 112;
 export const TW = DUEL_W + WING * 2;
+const SKY_MAX = 110; // extra sky above the arena on screens taller than 16:9
 
 // Compact HUD block for 3–4 fighters: two columns, two rows.
 const SMALL_W = 100;
@@ -99,6 +103,8 @@ export function createFightRenderer(makeKit, opts = {}) {
   };
   const kit = makeKit(ctx);
   const bg = kit.buildArena();
+  // A few stars for the extra sky above the arena.
+  const stars = Array.from({ length: 40 }, () => [Math.random(), Math.random() * SKY_MAX, Math.random() < 0.3]);
   const alphaOf = (p, isSelf) => (kit.fighterAlpha ? kit.fighterAlpha(p, isSelf) : 1);
 
   function onEvent(e, now) {
@@ -199,16 +205,35 @@ export function createFightRenderer(makeKit, opts = {}) {
     lw: DUEL_W,
     lh: DUEL_H,
     ox: 0, // where arena x = 0 sits in the (possibly wider) frame
-    // `w`: how many scene pixels fit across the screen.
-    fit(w) {
+    oy: 0, // ...and y = 0: the arena sits at the bottom, extra sky above it
+    // `w` x `h`: how many scene pixels fit on the screen.
+    fit(w, h = DUEL_H) {
       this.lw = Math.max(DUEL_W, Math.min(TW, Math.ceil(w / 2) * 2));
       this.ox = (this.lw - DUEL_W) / 2;
+      this.lh = Math.max(DUEL_H, Math.min(DUEL_H + SKY_MAX, Math.floor(h)));
+      this.oy = this.lh - DUEL_H;
     },
     draw(g, snap, { now, dt, selfId }) {
       fx.step(dt);
       const m = this.ox;
+      const oy = this.oy;
+      if (oy > 0) {
+        g.fillStyle = kit.skyTop || '#0c0a1a';
+        g.fillRect(0, 0, this.lw, oy + 1);
+        for (const [sx, sy, bright] of stars) {
+          if (sy >= oy) continue;
+          g.fillStyle = bright ? '#fff3c4' : '#8f86c8';
+          g.fillRect(Math.floor(sx * this.lw), Math.floor(sy), 1, 1);
+        }
+        // Same shade over the sides as the scenery below them.
+        if (kit.wingShade && m > 0) {
+          g.fillStyle = kit.wingShade;
+          g.fillRect(0, 0, m, oy);
+          g.fillRect(m + DUEL_W, 0, this.lw - m - DUEL_W, oy);
+        }
+      }
       if (!snap) {
-        g.drawImage(bg, m - WING, 0);
+        g.drawImage(bg, m - WING, oy);
         return;
       }
       if (snap.ph !== lastPhase) {
@@ -234,7 +259,7 @@ export function createFightRenderer(makeKit, opts = {}) {
       const sx = shake > 0 ? Math.round((Math.random() - 0.5) * shake) : 0;
       const sy = shake > 0 ? Math.round((Math.random() - 0.5) * shake) : 0;
       g.save();
-      g.translate(m + sx, sy);
+      g.translate(m + sx, oy + sy);
       g.drawImage(bg, -WING, 0);
       if (kit.ambient) kit.ambient(fx, frame);
       if (kit.drawBack) kit.drawBack(g, snap, now, ctx, frame);
@@ -246,11 +271,11 @@ export function createFightRenderer(makeKit, opts = {}) {
       if (flash && now < flash.until) {
         g.globalAlpha = ((flash.until - now) / (flash.ms || 280)) * 0.35;
         g.fillStyle = flash.color;
-        g.fillRect(0, 0, this.lw, DUEL_H);
+        g.fillRect(0, 0, this.lw, this.lh);
         g.globalAlpha = 1;
       }
       g.save();
-      g.translate(m, 0);
+      g.translate(m, oy);
 
       // Bars (pixel style): two big ones in a duel, compact ones for 3–4.
       const many = snap.ps.length > 2;

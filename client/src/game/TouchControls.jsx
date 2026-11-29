@@ -1,6 +1,7 @@
-// On-screen controls for phones, laid over the sides of the game like in
-// mobile games. Fights: a fixed round pad with arrows on the left (8
-// directions, so up-right jumps on the run), round icon buttons on the right.
+// On-screen controls for phones. Fights: two columns beside the arena (the
+// game fits between them, so thumbs never cover a fighter): a joystick pad on
+// the left whose centre is wherever the thumb lands (up jumps, sideways runs,
+// up-sideways jumps on the run), round icon buttons on the right.
 // Race: the car accelerates by itself, two big arrows steer, the right thumb
 // has the item, nitro and brake. A finger can slide from button to button.
 import { useEffect, useRef, useState } from 'react';
@@ -101,14 +102,19 @@ function Ring({ frac }) {
   );
 }
 
+// Width of each control column beside the arena, in CSS px (keep in sync
+// with --col in styles.css). GameCanvas leaves this much room on each side.
+export function touchColumn(viewportW) {
+  return Math.max(110, Math.min(170, viewportW * 0.18));
+}
+
 // Right-thumb buttons; `pos` names a slot in the CSS (see .tb-* in styles.css).
-// Fighting games: two big buttons at the bottom (attack, super), jump and
-// block above them, the ultimate on its own and filling up as it charges.
+// Fighting games: a big attack button in the corner, super and block around
+// it, the ultimate apart and filling up as it charges. Jump is on the pad.
 const BUTTONS = {
   fight: [
     { key: 'atk', bit: BTN.A1, icon: 'attack', pos: 'atk', name: 'Удар' },
     { key: 'super', bit: BTN.A2, icon: 'super', pos: 'sup', name: 'Супер', ring: 'sup' },
-    { key: 'jump', bit: BTN.UP, icon: 'jump', pos: 'jmp', name: 'Прыжок' },
     { key: 'shield', bit: BTN.A3, icon: 'shield', pos: 'blk', name: 'Блок' },
     { key: 'ult', bit: BTN.A4, icon: 'ult', pos: 'ult', name: 'Ульта', ring: 'ult', fill: true },
   ],
@@ -125,19 +131,20 @@ const STEER = [
   { key: 'sr', bit: BTN.RIGHT, icon: 'right', pos: 'sr', name: 'Вправо' },
 ];
 
-// Fight pad: 8 directions from where the thumb is relative to the pad's
-// centre. Running sideways never jumps: up needs a clear upward push, so
-// up-right / up-left (45°) jump on the run and anything flatter just runs.
+// Fight pad: 8 directions from the thumb's offset to the pad's centre. A
+// short push is enough; up counts from 30° above level, so a flat run never
+// jumps but up-right / up-left jump on the run. Down needs a clearer push, so
+// running doesn't drop you through a platform by accident.
 function padBits(dx, dy, radius) {
   const len = Math.hypot(dx, dy);
-  if (len < radius * 0.22) return 0;
+  if (len < radius * 0.2) return 0;
   const nx = dx / len;
   const ny = dy / len;
   let b = 0;
   if (nx < -0.38) b |= BTN.LEFT;
   if (nx > 0.38) b |= BTN.RIGHT;
-  if (ny < -0.6) b |= BTN.UP;
-  if (ny > 0.6) b |= BTN.DOWN;
+  if (ny < -0.5) b |= BTN.UP;
+  if (ny > 0.65) b |= BTN.DOWN;
   return b;
 }
 
@@ -198,10 +205,11 @@ export default function TouchControls({ game, snapRef, selfId }) {
   const bitOf = useRef(new Map());
   bitOf.current = new Map([...(race ? STEER : []), ...buttons].map((b) => [b.key, b.bit]));
   const pressed = useRef(new Map()); // pointerId -> button key
-  const pad = useRef({ id: null, bits: 0 }); // fight pad
+  const pad = useRef({ id: null, bits: 0, cx: 0, cy: 0, r: 50, upY: 0, pulse: false }); // fight pad
   const [down, setDown] = useState(() => new Set());
   const [padOn, setPadOn] = useState(0);
   const [status, setStatus] = useState(null);
+  const padZone = useRef(null);
   const padRing = useRef(null);
   const padKnob = useRef(null);
 
@@ -226,7 +234,7 @@ export default function TouchControls({ game, snapRef, selfId }) {
   }, [game, snapRef, selfId]);
 
   const sync = () => {
-    let bits = race ? 0 : pad.current.bits;
+    let bits = race ? 0 : pad.current.pulse ? pad.current.bits & ~BTN.UP : pad.current.bits;
     const keys = new Set();
     for (const k of pressed.current.values()) {
       if (!k) continue;
@@ -247,45 +255,88 @@ export default function TouchControls({ game, snapRef, selfId }) {
     }
   };
 
-  // ---------- fight pad (fixed, 8 directions) ----------
-  const movePad = (e) => {
+  // ---------- fight pad (centre where the thumb lands, 8 directions) ----------
+  const placePad = () => {
     const ring = padRing.current;
     if (!ring) return;
-    const r = ring.getBoundingClientRect();
-    const R = r.width / 2;
-    const dx = e.clientX - (r.left + R);
-    const dy = e.clientY - (r.top + R);
-    const bits = padBits(dx, dy, R);
-    // The knob follows the thumb, held inside the ring.
+    ring.style.left = `${pad.current.cx}px`;
+    ring.style.top = `${pad.current.cy}px`;
+  };
+  const movePad = (e) => {
+    const P = pad.current;
+    const z = padZone.current.getBoundingClientRect();
+    let dx = e.clientX - z.left - P.cx;
+    let dy = e.clientY - z.top - P.cy;
     const len = Math.hypot(dx, dy);
-    const max = R * 0.55;
-    const k = len > max ? max / len : 1;
+    if (len > P.r) {
+      // Past the rim the pad follows the thumb, so turning back is instant.
+      const pull = (len - P.r) / len;
+      P.cx += dx * pull;
+      P.cy += dy * pull;
+      dx -= dx * pull;
+      dy -= dy * pull;
+      placePad();
+    }
+    const bits = padBits(dx, dy, P.r);
+    // The knob follows the thumb, held inside the ring.
+    const l2 = Math.hypot(dx, dy);
+    const max = P.r * 0.62;
+    const k = l2 > max ? max / l2 : 1;
     if (padKnob.current) padKnob.current.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
-    if (bits !== pad.current.bits) {
-      if (bits & ~pad.current.bits) buzz(6);
-      pad.current.bits = bits;
+    // Already holding up and pushing further up: jump again (double jump).
+    if (bits & BTN.UP && P.bits & BTN.UP && dy < P.upY - P.r * 0.35 && !P.pulse) {
+      P.pulse = true;
+      sync();
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          P.pulse = false;
+          sync();
+        }),
+      );
+      P.upY = dy;
+    }
+    if (bits & BTN.UP && !(P.bits & BTN.UP)) P.upY = dy;
+    if (bits !== P.bits) {
+      if (bits & ~P.bits) buzz(6);
+      P.bits = bits;
       setPadOn(bits);
       sync();
     }
   };
   const padEvents = {
     onPointerDown: (e) => {
-      if (pad.current.id != null) return;
+      const P = pad.current;
+      if (P.id != null) return;
       e.preventDefault();
       capture(e);
-      pad.current.id = e.pointerId;
-      if (padRing.current) padRing.current.classList.add('active');
+      const z = padZone.current.getBoundingClientRect();
+      const ring = padRing.current;
+      P.id = e.pointerId;
+      P.r = (ring ? ring.offsetWidth : 120) / 2;
+      // The pad jumps under the thumb: touching never presses a direction.
+      P.cx = e.clientX - z.left;
+      P.cy = e.clientY - z.top;
+      P.upY = 0;
+      if (ring) ring.classList.add('active');
+      placePad();
       movePad(e);
     },
     onPointerMove: (e) => {
       if (e.pointerId === pad.current.id) movePad(e);
     },
     onPointerUp: (e) => {
-      if (e.pointerId !== pad.current.id) return;
-      pad.current.id = null;
-      pad.current.bits = 0;
+      const P = pad.current;
+      if (e.pointerId !== P.id) return;
+      P.id = null;
+      P.bits = 0;
+      P.pulse = false;
       setPadOn(0);
-      if (padRing.current) padRing.current.classList.remove('active');
+      const ring = padRing.current;
+      if (ring) {
+        ring.classList.remove('active');
+        ring.style.left = '';
+        ring.style.top = '';
+      }
       if (padKnob.current) padKnob.current.style.transform = '';
       sync();
     },
@@ -362,7 +413,7 @@ export default function TouchControls({ game, snapRef, selfId }) {
           ))}
         </div>
       ) : (
-        <div className="touch-pad-zone" {...padEvents}>
+        <div ref={padZone} className="touch-pad-zone" {...padEvents}>
           <div ref={padRing} className="pad">
             {PAD_ARROWS.map(([dir, bit]) => (
               <span key={dir} className={`pad-arrow pad-${dir}${padOn & bit ? ' on' : ''}`}>

@@ -6,6 +6,8 @@ import { createRaceRenderer } from './raceRender.js';
 import { createHeroesRenderer } from './heroesRender.js';
 import { makeCanvas } from './sprites.js';
 import { Hud } from './hud.js';
+import { DUEL_W, DUEL_H } from '@shared/duel.js';
+import { touchColumn } from './TouchControls.jsx';
 
 // `snapRef` (optional) receives the snapshot drawn each frame, so the touch
 // controls can show cooldowns. `touch` lays the HUD out around them.
@@ -35,13 +37,20 @@ export default function GameCanvas({ conn, game, snapRef, touch = false }) {
         canvas.height = H;
       }
 
-      // Fill the screen height and show as much of the scene as the width
-      // allows, so wide phones get more arena / track instead of black bars.
+      // Fill the screen and show as much of the scene as it allows, so wide
+      // phones get more arena / track instead of black bars. In the fights on
+      // a phone held sideways the arena fits between the two control columns,
+      // so thumbs never cover a fighter; the scenery fills in behind them.
       // Crisp integer scaling only on desktop and only when it costs little.
-      let S = H / renderer.lh;
+      let S;
+      if (game === 'race') S = H / renderer.lh;
+      else {
+        const cols = touch && W > H ? 2 * touchColumn(canvas.clientWidth) * dpr : 0;
+        S = Math.min(H / DUEL_H, (W - cols) / DUEL_W);
+      }
       if (!touch && S >= 3 && Math.floor(S) / S > 0.9) S = Math.floor(S);
-      renderer.fit(W / S);
-      S = Math.min(S, W / renderer.lw);
+      renderer.fit(W / S, H / S);
+      S = Math.min(S, W / renderer.lw, H / renderer.lh);
       if (buf.width !== renderer.lw || buf.height !== renderer.lh) {
         buf.width = renderer.lw;
         buf.height = renderer.lh;
@@ -72,7 +81,7 @@ export default function GameCanvas({ conn, game, snapRef, touch = false }) {
       g.imageSmoothingEnabled = false;
       g.drawImage(buf, ox, oy, Math.round(renderer.lw * S), Math.round(renderer.lh * S));
       // The HUD works in scene units; `ox` of the renderer is where its x = 0 sits.
-      renderer.overlay(new Hud(g, S, ox + (renderer.ox || 0) * S, oy), snap, { now, selfId: conn.selfId });
+      renderer.overlay(new Hud(g, S, ox + (renderer.ox || 0) * S, oy + (renderer.oy || 0) * S), snap, { now, selfId: conn.selfId });
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);

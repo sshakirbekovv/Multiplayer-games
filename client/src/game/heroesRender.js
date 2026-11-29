@@ -344,6 +344,8 @@ export function createHeroesRenderer(opts = {}) {
     return {
       colors: CLASS_COLORS,
       names: CLASS_NAMES,
+      skyTop: '#090b20',
+      wingShade: 'rgba(8, 8, 20, 0.45)',
       buildArena: buildCastle,
       colorOf: (v) => CLASS_COLORS[cls(v)],
       ultName: (v) => HERO_ULTS[cls(v)].name,

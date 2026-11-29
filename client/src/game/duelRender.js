@@ -339,6 +339,8 @@ export function createDuelRenderer(opts = {}) {
     return {
       colors: ELEMENT_COLORS,
       names: ELEMENT_NAMES,
+      skyTop: '#1d1840',
+      wingShade: 'rgba(12, 10, 26, 0.42)',
       buildArena,
       colorOf: (v) => ELEMENT_COLORS[ELS[v] || 'fire'],
       ultName: (v) => ULTS[ELS[v] || 'fire'].name,
