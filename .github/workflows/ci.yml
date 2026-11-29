@@ -1,0 +1,25 @@
+# Runs on every push and pull request to main.
+# Render waits for this check (autoDeployTrigger: checksPass in render.yaml)
+# and deploys only commits where it passed.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build

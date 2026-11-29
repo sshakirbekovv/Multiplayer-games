@@ -77,6 +77,8 @@ npm test
 
 **Render (бесплатный тариф, WebSocket поддерживается):** Dashboard → New → Blueprint → выбрать этот репозиторий. Конфиг лежит в `render.yaml`. После сборки игра будет доступна по адресу вида `https://pixel-arena-xxxx.onrender.com`.
 
+Автодеплой: `git push` в `main` → GitHub Actions (`.github/workflows/ci.yml`: `npm test` + `npm run build`) → если проверки зелёные, Render сам пересобирает и выкатывает новую версию (`autoDeployTrigger: checksPass`). Если тесты упали — прод остаётся на прошлой рабочей версии.
+
 **Docker (Railway, Fly.io, любой VPS):**
 
 ```bash

@@ -1,9 +1,12 @@
 # One-click deploy on Render (Dashboard -> New -> Blueprint -> this repo).
+# Flow: git push to main -> GitHub Actions (CI) -> Render deploys if CI passed.
 services:
   - type: web
     name: pixel-arena
     runtime: node
     plan: free
+    branch: main
+    autoDeployTrigger: checksPass
     buildCommand: npm ci && npm run build
     startCommand: npm start
     healthCheckPath: /health
