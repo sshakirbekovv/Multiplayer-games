@@ -1,4 +1,4 @@
-// Headless smoke test of both games: bots play full matches on the shared engine.
+// Headless smoke test of all three games: bots play full matches on the shared engine.
 // Run: npm test
 import assert from 'node:assert/strict';
 import { RoomCore } from '../shared/room.js';
@@ -7,6 +7,9 @@ import { DuelBot } from '../shared/duelBot.js';
 import { BTN } from '../shared/input.js';
 import { ELEMENT_IDS, ULT_MAX, MAX_DUEL, PLATFORMS, createDuel, stepDuel, stepMovement, duelSnapshot } from '../shared/duel.js';
 import { CLASS_IDS, createHeroes, stepHeroes } from '../shared/heroes.js';
+import { createRace, stepRace } from '../shared/race.js';
+import { getTrack, pointAtDistance, nearestIndex } from '../shared/tracks.js';
+import { wrapAngle } from '../shared/util.js';
 
 const DT = 1 / 60;
 const maxBytes = (o) => Buffer.byteLength(JSON.stringify(o));
@@ -328,5 +331,77 @@ for (const cls of CLASS_IDS) {
   assert.ok(a.ult < 10, `${cls} ultimate recharged its own meter: ${a.ult}`);
 }
 console.log('heroes: classes, moves and ultimates ok');
+
+// 12. Race items: boxes give items, rockets home in, shields block, oil spins.
+{
+  const raceAt = () => {
+    const s = createRace([{ id: 'a', choice: 0 }, { id: 'b', choice: 1 }], { track: 'sunset', laps: 3 });
+    s.phase = 'race';
+    const tr = getTrack('sunset');
+    const put = (c, d, lane = 0) => {
+      const p = pointAtDistance(tr, d);
+      Object.assign(c, { x: p.x + p.nx * lane, y: p.y + p.ny * lane, a: p.a, vx: Math.cos(p.a) * 120, vy: Math.sin(p.a) * 120, ti: p.i, s: d, lastS: d });
+    };
+    return { s, tr, put };
+  };
+  const drive = (s, n, inputs = {}) => {
+    for (let i = 0; i < n; i++) stepRace(s, typeof inputs === 'function' ? inputs(i) : inputs, DT);
+  };
+  const gas = (i) => ({ a: { held: BTN.UP, pressed: i === 0 ? BTN.A2 : 0 }, b: { held: BTN.UP, pressed: 0 } });
+  {
+    // Driving through a box fills the empty item slot.
+    const { s, tr, put } = raceAt();
+    const box = tr.boxes[1];
+    const i = nearestIndex(tr, box.x, box.y, -1);
+    put(s.cars[0], tr.pts[i].d - 40);
+    put(s.cars[1], tr.pts[i].d - 200, 20);
+    drive(s, 40, { a: { held: BTN.UP, pressed: 0 } });
+    assert.ok(s.cars[0].item, 'driving through a box gave no item');
+  }
+  {
+    // A rocket catches the car ahead and spins it out; a shield blocks one.
+    for (const shielded of [false, true]) {
+      const { s, put } = raceAt();
+      put(s.cars[0], 300);
+      put(s.cars[1], 420);
+      s.cars[0].item = 'rocket';
+      if (shielded) s.cars[1].shield = 7;
+      let spun = false;
+      for (let i = 0; i < 150 && !spun; i++) {
+        stepRace(s, gas(i), DT);
+        spun = s.cars[1].spin > 0;
+      }
+      if (shielded) assert.ok(!spun && s.cars[1].shield === 0, 'shield did not stop the rocket');
+      else assert.ok(spun, 'rocket did not hit the car ahead');
+    }
+  }
+  {
+    // Oil dropped in front of a following car spins it.
+    const { s, put } = raceAt();
+    put(s.cars[0], 400);
+    put(s.cars[1], 340);
+    s.cars[0].item = 'oil';
+    let spun = false;
+    for (let i = 0; i < 120 && !spun; i++) {
+      stepRace(s, gas(i), DT);
+      spun = s.cars[1].spin > 0;
+    }
+    assert.ok(spun, 'oil did not spin the car behind');
+    assert.ok(s.cars[0].item === '', 'oil was not used up');
+  }
+  {
+    // Steering assist: let go of the wheel at an angle and the nose comes back to the road.
+    const { s, tr, put } = raceAt();
+    put(s.cars[0], 300);
+    put(s.cars[1], 900, 20);
+    const c = s.cars[0];
+    c.a += 0.5;
+    const before = Math.abs(wrapAngle(tr.pts[c.ti].a - c.a));
+    drive(s, 40, { a: { held: BTN.UP, pressed: 0 } });
+    const after = Math.abs(wrapAngle(tr.pts[c.ti].a - c.a));
+    assert.ok(after < before - 0.25, `steering assist did not straighten the car: ${before.toFixed(2)} -> ${after.toFixed(2)}`);
+  }
+  console.log('race: item boxes, rockets, shield, oil and steering assist ok');
+}
 void DuelBot;
 console.log('all checks passed');

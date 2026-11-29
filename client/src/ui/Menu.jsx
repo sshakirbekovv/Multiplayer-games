@@ -107,8 +107,8 @@ export default function Menu({ name, setName, onStart, online, notice, watchRoom
           <div className="card-body">
             <h2>{GAME_TITLE.race}</h2>
             <p>
-              Вид сверху, две трассы, три круга. Ускорители на асфальте, нитро на пробел, заносы в поворотах и толкотня на старте.
-              Пустые места на стартовой решётке можно отдать ботам.
+              Вид из-за машины, две трассы, до восьми машин. Коробки на трассе дают ракету, масло, щит или турбо: сбей соперника
+              ракетой, разлей масло перед преследователем. Нитро, ускорители, боты на свободные места.
             </p>
             <div className="actions">
               <button type="button" className="btn btn-tide" onClick={() => onStart({ kind: 'online', create: true, game: 'race' })} disabled={!online.ok}>

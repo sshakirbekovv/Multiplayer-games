@@ -31,7 +31,7 @@ export function endFrame() {
 const GAME_KEYS = new Set([
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD',
   'KeyJ', 'KeyK', 'KeyL', 'KeyZ', 'KeyX', 'KeyC', 'KeyF', 'KeyG', 'KeyH', 'Comma', 'Period', 'Slash',
-  'ShiftLeft', 'ShiftRight', 'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'KeyI', 'KeyV', 'KeyR', 'KeyM',
+  'ShiftLeft', 'ShiftRight', 'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'KeyI', 'KeyV', 'KeyR', 'KeyM', 'KeyE', 'ControlLeft', 'ControlRight',
 ]);
 
 if (typeof window !== 'undefined') {
@@ -59,7 +59,10 @@ export function readBits(scheme, game) {
       if (any('KeyK', 'KeyX')) b |= BTN.A2;
       if (any('KeyL', 'KeyC')) b |= BTN.A3;
       if (any('KeyI', 'KeyV')) b |= BTN.A4;
-    } else if (any('Space', 'ShiftLeft', 'ShiftRight', 'KeyJ', 'KeyZ')) b |= BTN.A1;
+    } else {
+      if (any('Space', 'ShiftLeft', 'ShiftRight', 'KeyJ', 'KeyZ')) b |= BTN.A1;
+      if (any('KeyE', 'KeyK', 'KeyX', 'ControlLeft', 'ControlRight')) b |= BTN.A2; // race item
+    }
     b |= touchBits;
   } else if (scheme === 'left') {
     if (any('KeyA')) b |= BTN.LEFT;

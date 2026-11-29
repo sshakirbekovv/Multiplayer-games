@@ -11,7 +11,7 @@ export function makeCanvas(w, h) {
 const OUTLINE = '#1b1430';
 
 // Render rows of palette keys into a canvas with an automatic 1px outline.
-function paint(rows, pal, { outline = OUTLINE, pad = 1 } = {}) {
+export function paint(rows, pal, { outline = OUTLINE, pad = 1 } = {}) {
   const h = rows.length;
   const w = rows[0].length;
   const c = makeCanvas(w + pad * 2, h + pad * 2);

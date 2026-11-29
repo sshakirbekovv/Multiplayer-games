@@ -772,50 +772,6 @@ b {
   inset: 0;
   pointer-events: none;
 }
-/* Left thumb: the joystick jumps to wherever the thumb lands in this zone. */
-.touch-stick-zone {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 46%;
-  height: 74%;
-  pointer-events: auto;
-  touch-action: none;
-}
-.stick-base {
-  position: absolute;
-  left: calc(20px + env(safe-area-inset-left, 0px));
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  width: calc(128 * var(--u));
-  height: calc(128 * var(--u));
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(20, 16, 42, 0.16) 0 52%, rgba(20, 16, 42, 0.34) 53%);
-  border: 2px solid rgba(255, 255, 255, 0.26);
-  opacity: 0.75;
-  pointer-events: none;
-  transition: opacity 120ms;
-}
-.stick-base.active {
-  bottom: auto;
-  transform: translate(-50%, -50%);
-  opacity: 1;
-  transition: none;
-}
-.stick-knob {
-  width: calc(56 * var(--u));
-  height: calc(56 * var(--u));
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: rgba(244, 234, 215, 0.4);
-  border: 2px solid rgba(255, 255, 255, 0.62);
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
-}
-.stick-base.active .stick-knob {
-  background: rgba(255, 224, 138, 0.55);
-}
 /* Right thumb: round icon buttons in an arc around the big main one. */
 .touch-cluster {
   position: absolute;
@@ -1039,27 +995,54 @@ b {
   width: calc(64 * var(--u));
   height: calc(64 * var(--u));
 }
-/* Race: gas in the corner, brake to its left, nitro above */
+/* Race, right thumb: the item in the corner, nitro beside it, brake above. */
 .touch-race .tb-main {
   right: 0;
   bottom: 0;
   width: calc(92 * var(--u));
   height: calc(92 * var(--u));
-  background: rgba(107, 227, 143, 0.28);
+}
+.touch-race .tb-item.ready {
+  color: #fff3c4;
+  background: rgba(255, 178, 60, 0.4);
+  border-color: #ffe08a;
+  animation: tb-glow 0.9s ease-in-out infinite;
 }
 .touch-race .tb-b {
   right: calc(117 * var(--u));
   bottom: calc(5 * var(--u));
-  width: calc(66 * var(--u));
-  height: calc(66 * var(--u));
-  background: rgba(255, 93, 108, 0.24);
+  width: calc(70 * var(--u));
+  height: calc(70 * var(--u));
+  background: rgba(71, 209, 230, 0.26);
 }
 .touch-race .tb-d {
-  right: calc(7 * var(--u));
+  right: calc(9 * var(--u));
   bottom: calc(117 * var(--u));
   width: calc(66 * var(--u));
   height: calc(66 * var(--u));
-  background: rgba(71, 209, 230, 0.24);
+  background: rgba(255, 93, 108, 0.26);
+}
+/* Race, left thumb: two big steering arrows. */
+.touch-steer {
+  left: calc(14px + env(safe-area-inset-left, 0px));
+  width: calc(200 * var(--u));
+  height: calc(96 * var(--u));
+}
+.touch .touch-btn.steer-btn {
+  bottom: 0;
+  width: calc(94 * var(--u));
+  height: calc(94 * var(--u));
+  border-radius: 22px;
+}
+.steer-btn .tb-icon {
+  width: 44%;
+  height: 44%;
+}
+.tb-sl {
+  left: 0;
+}
+.tb-sr {
+  left: calc(106 * var(--u));
 }
 /* Small round menu button in the top corner */
 .menu-btn {

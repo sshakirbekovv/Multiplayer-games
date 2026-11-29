@@ -50,6 +50,29 @@ export class RaceBot {
       this.nitroT -= dt;
       held |= BTN.A1;
     }
-    return { held, pressed: 0 };
+    return { held, pressed: this.useItem(s, c, track, curve, dt) ? BTN.A2 : 0 };
+  }
+
+  // Items: rockets when someone is ahead, oil when someone is close behind,
+  // shield when a rocket is coming, turbo on a straight; never sit on one forever.
+  useItem(s, c, track, curve, dt) {
+    if (!c.item) {
+      this.itemT = null;
+      return false;
+    }
+    if (this.itemT == null) this.itemT = 0.4 + this.rand() * 1.2;
+    this.itemT -= dt;
+    if (this.itemT > 0) return false;
+    const fx = Math.cos(c.a);
+    const fy = Math.sin(c.a);
+    const rel = (o) => ({ ahead: (o.x - c.x) * fx + (o.y - c.y) * fy, d: Math.hypot(o.x - c.x, o.y - c.y) });
+    const others = s.cars.filter((o) => o !== c && o.fin == null).map(rel);
+    let use = this.itemT < -7;
+    if (c.item === 'rocket') use ||= others.some((o) => o.ahead > 20 && o.d < 260);
+    else if (c.item === 'oil') use ||= others.some((o) => o.ahead < -10 && o.d < 140);
+    else if (c.item === 'shield') use ||= (s.rockets || []).some((r) => r.owner !== c.id && Math.hypot(r.x - c.x, r.y - c.y) < 110) || this.itemT < -3;
+    else if (c.item === 'turbo') use ||= curve < 0.3;
+    void track;
+    return use && this.rand() < 0.6;
   }
 }

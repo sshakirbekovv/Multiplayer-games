@@ -210,5 +210,11 @@ function lerpRace(a, b, f) {
     if (!ca) return cb;
     return { ...cb, x: lerp(ca.x, cb.x, f), y: lerp(ca.y, cb.y, f), a: lerpAngle(ca.a, cb.a, f) };
   });
-  return { ...b, cs };
+  // Rockets are fast: glide them between snapshots too.
+  const rkA = new Map((a.rk || []).map((r) => [r[0], r]));
+  const rk = (b.rk || []).map((r) => {
+    const q = rkA.get(r[0]);
+    return q ? [r[0], lerp(q[1], r[1], f), lerp(q[2], r[2], f), lerpAngle(q[3], r[3], f)] : r;
+  });
+  return { ...b, cs, rk };
 }

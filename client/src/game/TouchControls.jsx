@@ -1,13 +1,13 @@
 // On-screen controls for phones, laid over the sides of the game like in
-// mobile fighting games. Left thumb: in the fights a fixed round pad with
-// arrows (8 directions, so up-right jumps on the run); in the race a floating
-// joystick that appears where the thumb lands. Right thumb: round icon
-// buttons that show when a move is ready. A finger can slide from button to
-// button without lifting.
+// mobile games. Fights: a fixed round pad with arrows on the left (8
+// directions, so up-right jumps on the run), round icon buttons on the right.
+// Race: the car accelerates by itself, two big arrows steer, the right thumb
+// has the item, nitro and brake. A finger can slide from button to button.
 import { useEffect, useRef, useState } from 'react';
 import { BTN } from '@shared/input.js';
 import { MOVES, ULT_MAX, ST } from '@shared/duel.js';
 import { HERO_MOVES } from '@shared/heroes.js';
+import { ITEM_KINDS } from '@shared/race.js';
 import { setTouchBits } from './keyboard.js';
 import { FIGHTER_COLORS } from './sprites.js';
 
@@ -67,6 +67,16 @@ const ICONS = {
     </g>
   ),
   assassin: <path d="M20.5 3.5 19 9 11.5 16.5 7.5 12.5 15 5zM7 13.5l3.5 3.5-1.5 1.5-1.3-1.3L5 19.9 4.1 19l2.7-2.7L5.5 15z" />,
+  // Race items
+  rocket: <path d="M20.6 3.4c-4.7.1-8.5 2.2-11 5.6l-3.3-.2-3 3 3.9 1.1 3.5 3.5 1.1 3.9 3-3-.2-3.3c3.4-2.5 5.5-6.3 5.6-11zM6.2 15.9 3.4 20.6l4.7-2.8z" />,
+  oil: <path d="M12 3c3.6 4.6 6.2 7.7 6.2 11a6.2 6.2 0 0 1-12.4 0C5.8 10.7 8.4 7.6 12 3z" />,
+  turbo: <path d="M3.5 5.5 11 12l-7.5 6.5zM12 5.5l7.5 6.5-7.5 6.5z" />,
+  empty: (
+    <g {...STROKE} strokeWidth={2.4}>
+      <path d="M8.8 9a3.3 3.3 0 1 1 4.6 3c-.9.4-1.4 1.1-1.4 2.1v.6" />
+      <path d="M12 18.6v.2" />
+    </g>
+  ),
   up: <path d="M12 5.5 20 17.5H4z" />,
   down: <path d="M12 18.5 4 6.5h16z" />,
   left: <path d="M5.5 12 17.5 4v16z" />,
@@ -102,20 +112,18 @@ const BUTTONS = {
     { key: 'shield', bit: BTN.A3, icon: 'shield', pos: 'blk', name: 'Блок' },
     { key: 'ult', bit: BTN.A4, icon: 'ult', pos: 'ult', name: 'Ульта', ring: 'ult', fill: true },
   ],
+  // Race: gas is automatic, so the right thumb has the item, nitro and brake.
   race: [
-    { key: 'gas', bit: BTN.UP, icon: 'gas', pos: 'main', name: 'Газ' },
-    { key: 'brake', bit: BTN.DOWN, icon: 'brake', pos: 'b', name: 'Тормоз' },
-    { key: 'nitro', bit: BTN.A1, icon: 'nitro', pos: 'd', name: 'Нитро', ring: 'nitro' },
+    { key: 'item', bit: BTN.A2, icon: 'item', pos: 'main', name: 'Предмет' },
+    { key: 'nitro', bit: BTN.A1, icon: 'nitro', pos: 'b', name: 'Нитро', ring: 'nitro' },
+    { key: 'brake', bit: BTN.DOWN, icon: 'brake', pos: 'd', name: 'Тормоз' },
   ],
 };
-
-// Race joystick: sideways deflection (-1..1) steers.
-function stickBits(x) {
-  let b = 0;
-  if (x < -0.22) b |= BTN.LEFT;
-  if (x > 0.22) b |= BTN.RIGHT;
-  return b;
-}
+// Race steering: two big arrows under the left thumb.
+const STEER = [
+  { key: 'sl', bit: BTN.LEFT, icon: 'left', pos: 'sl', name: 'Влево' },
+  { key: 'sr', bit: BTN.RIGHT, icon: 'right', pos: 'sr', name: 'Вправо' },
+];
 
 // Fight pad: 8 directions from where the thumb is relative to the pad's
 // centre. Running sideways never jumps: up needs a clear upward push, so
@@ -155,7 +163,7 @@ function readStatus(game, snap, selfId) {
   if (!snap) return null;
   if (game === 'race') {
     const me = snap.cs && snap.cs.find((c) => c.id === selfId);
-    return me ? { nitro: Math.round(me.ni / 5) / 20 } : null;
+    return me ? { nitro: Math.round(me.ni / 5) / 20, item: ITEM_KINDS[me.it] || '' } : null;
   }
   const me = snap.ps && snap.ps.find((p) => p.id === selfId);
   const M = me && (MOVES[me.el] || HERO_MOVES[me.el]);
@@ -188,16 +196,12 @@ export default function TouchControls({ game, snapRef, selfId }) {
   const race = game === 'race';
   const buttons = race ? BUTTONS.race : BUTTONS.fight;
   const bitOf = useRef(new Map());
-  bitOf.current = new Map(buttons.map((b) => [b.key, b.bit]));
+  bitOf.current = new Map([...(race ? STEER : []), ...buttons].map((b) => [b.key, b.bit]));
   const pressed = useRef(new Map()); // pointerId -> button key
-  const stick = useRef({ id: null, cx: 0, cy: 0, x: 0, y: 0, r: 40 }); // race joystick
   const pad = useRef({ id: null, bits: 0 }); // fight pad
   const [down, setDown] = useState(() => new Set());
   const [padOn, setPadOn] = useState(0);
   const [status, setStatus] = useState(null);
-  const zone = useRef(null);
-  const base = useRef(null);
-  const knob = useRef(null);
   const padRing = useRef(null);
   const padKnob = useRef(null);
 
@@ -222,14 +226,15 @@ export default function TouchControls({ game, snapRef, selfId }) {
   }, [game, snapRef, selfId]);
 
   const sync = () => {
-    const s = stick.current;
-    let bits = race ? (s.id != null ? stickBits(s.x) : 0) : pad.current.bits;
+    let bits = race ? 0 : pad.current.bits;
     const keys = new Set();
     for (const k of pressed.current.values()) {
       if (!k) continue;
       keys.add(k);
       bits |= bitOf.current.get(k) || 0;
     }
+    // Race: the gas is held for you unless you brake.
+    if (race && !(bits & BTN.DOWN)) bits |= BTN.UP;
     setTouchBits(bits);
     setDown((old) => (old.size === keys.size && [...keys].every((k) => old.has(k)) ? old : keys));
   };
@@ -241,74 +246,6 @@ export default function TouchControls({ game, snapRef, selfId }) {
       /* pointer already gone */
     }
   };
-
-  // ---------- race joystick (floating) ----------
-  const drawStick = () => {
-    const s = stick.current;
-    const b = base.current;
-    const k = knob.current;
-    if (!b || !k) return;
-    if (s.id == null) {
-      b.classList.remove('active');
-      b.style.left = '';
-      b.style.top = '';
-      k.style.transform = '';
-      return;
-    }
-    b.classList.add('active');
-    b.style.left = `${s.cx}px`;
-    b.style.top = `${s.cy}px`;
-    k.style.transform = `translate(${s.x * s.r}px, ${s.y * s.r}px)`;
-  };
-  const moveStick = (e) => {
-    const s = stick.current;
-    const z = zone.current.getBoundingClientRect();
-    let dx = e.clientX - z.left - s.cx;
-    let dy = e.clientY - z.top - s.cy;
-    const d = Math.hypot(dx, dy);
-    if (d > s.r) {
-      // Past the edge the base follows the thumb, so turning back is quick.
-      const pull = (d - s.r) / d;
-      s.cx += dx * pull;
-      s.cy += dy * pull;
-      dx -= dx * pull;
-      dy -= dy * pull;
-    }
-    s.x = dx / s.r;
-    s.y = dy / s.r;
-  };
-  const stickEvents = {
-    onPointerDown: (e) => {
-      const s = stick.current;
-      if (s.id != null) return;
-      e.preventDefault();
-      capture(e);
-      const z = zone.current.getBoundingClientRect();
-      s.id = e.pointerId;
-      s.r = (base.current ? base.current.offsetWidth : 100) * 0.4;
-      s.cx = e.clientX - z.left;
-      s.cy = e.clientY - z.top;
-      s.x = 0;
-      s.y = 0;
-      drawStick();
-      sync();
-    },
-    onPointerMove: (e) => {
-      if (e.pointerId !== stick.current.id) return;
-      const before = stickBits(stick.current.x);
-      moveStick(e);
-      drawStick();
-      if (stickBits(stick.current.x) !== before) sync();
-    },
-    onPointerUp: (e) => {
-      if (e.pointerId !== stick.current.id) return;
-      stick.current.id = null;
-      drawStick();
-      sync();
-    },
-    onContextMenu: (e) => e.preventDefault(),
-  };
-  stickEvents.onPointerCancel = stickEvents.onPointerUp;
 
   // ---------- fight pad (fixed, 8 directions) ----------
   const movePad = (e) => {
@@ -395,6 +332,7 @@ export default function TouchControls({ game, snapRef, selfId }) {
       if (st.el && FIGHTER_COLORS[st.el]) style = { '--tint': FIGHTER_COLORS[st.el].main };
     }
     if (b.key === 'shield' && status && !st.shield) cls.push('dim');
+    if (b.key === 'item') cls.push(st.item ? 'ready' : 'dim');
     if (b.ring && status) {
       frac = st[b.ring] ?? 0;
       if (frac >= 1) cls.push('ready');
@@ -407,7 +345,7 @@ export default function TouchControls({ game, snapRef, selfId }) {
             <span style={{ height: `${Math.round((frac ?? 0) * 100)}%` }} />
           </span>
         )}
-        <Icon name={b.icon === 'attack' ? st.el || 'orb' : b.icon} />
+        <Icon name={b.icon === 'attack' ? st.el || 'orb' : b.icon === 'item' ? st.item || 'empty' : b.icon} />
         {frac != null && <Ring frac={frac} />}
       </span>
     );
@@ -416,10 +354,12 @@ export default function TouchControls({ game, snapRef, selfId }) {
   return (
     <div className={`touch ${race ? 'touch-race' : 'touch-fight'}`} aria-hidden="true">
       {race ? (
-        <div ref={zone} className="touch-stick-zone" {...stickEvents}>
-          <div ref={base} className="stick-base">
-            <div ref={knob} className="stick-knob" />
-          </div>
+        <div className="touch-cluster touch-steer" {...btnEvents}>
+          {STEER.map((b) => (
+            <span key={b.key} data-tk={b.key} className={`touch-btn steer-btn tb-${b.pos}${down.has(b.key) ? ' on' : ''}`} aria-label={b.name}>
+              <Icon name={b.icon} />
+            </span>
+          ))}
         </div>
       ) : (
         <div className="touch-pad-zone" {...padEvents}>

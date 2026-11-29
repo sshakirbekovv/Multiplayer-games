@@ -86,6 +86,14 @@ export function getTrack(id) {
     const p = pts[Math.floor(f * count) % count];
     return { x: p.x, y: p.y, a: p.a };
   });
+  // Item boxes: three rows of three across the road.
+  const boxes = [];
+  for (const f of def.boxes || [0.2, 0.52, 0.83]) {
+    const p = pts[Math.floor(f * count) % count];
+    const nx = -Math.sin(p.a);
+    const ny = Math.cos(p.a);
+    for (const lane of [-17, 0, 17]) boxes.push({ x: p.x + nx * lane, y: p.y + ny * lane });
+  }
   const track = {
     id: key,
     name: def.name,
@@ -94,6 +102,7 @@ export function getTrack(id) {
     len: total,
     step,
     boosts,
+    boxes,
     w: Math.ceil(maxX + 110),
     h: Math.ceil(maxY + 110),
   };

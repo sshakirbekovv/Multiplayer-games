@@ -1,6 +1,7 @@
-// "Пиксельные гонки" — top-down arcade racing for up to 8 cars.
+// "Пиксельные гонки" — arcade racing for up to 8 cars, with item boxes
+// (homing rocket, oil slick, shield, turbo).
 import { BTN } from './input.js';
-import { approach, clamp, r1, r2 } from './util.js';
+import { approach, clamp, r1, r2, wrapAngle } from './util.js';
 import { getTrack, nearestIndex, pointAtDistance } from './tracks.js';
 
 export const RACE_VIEW_W = 384;
@@ -12,19 +13,35 @@ export const MAX_RACERS = 8;
 
 const CAR = {
   maxV: 158,
-  grassV: 72,
+  grassV: 96,
   boostV: 235,
-  accel: 175,
+  accel: 190,
   boostAccel: 330,
   brake: 320,
   revV: 55,
-  turn: 2.85,
-  gripRoad: 9,
-  gripGrass: 3.2,
+  turn: 3.1,
+  gripRoad: 14, // high grip: the car goes where it points, little sliding
+  gripGrass: 5,
+  assist: 1.3, // rad/s: without steering the nose eases toward the road direction
 };
+
+// Items from the boxes. Index order matters: snapshots send the index.
+export const ITEM_KINDS = ['', 'rocket', 'oil', 'shield', 'turbo'];
+export const ITEM_NAMES = { rocket: 'Ракета', oil: 'Масло', shield: 'Щит', turbo: 'Турбо' };
+const BOX_RESPAWN = 4;
+export const ROCKET_SPEED = 330;
+const ROCKET_TURN = 3.4;
+const ROCKET_LIFE = 4;
+const OIL_R = 10;
+const OIL_LIFE = 14;
+const SPIN_TIME = { rocket: 1.2, oil: 0.9 };
+const SHIELD_TIME = 7;
 
 // Physics for one car. Shared with client prediction.
 export function stepCar(c, held, dt, track) {
+  c.spin = Math.max(0, (c.spin || 0) - dt);
+  c.shield = Math.max(0, (c.shield || 0) - dt);
+  if (c.spin > 0) held = 0; // spun out: no control for a moment
   c.ti = nearestIndex(track, c.x, c.y, c.ti ?? -1);
   const tp = track.pts[c.ti];
   const off = (c.x - tp.x) * -Math.sin(tp.a) + (c.y - tp.y) * Math.cos(tp.a);
@@ -54,6 +71,14 @@ export function stepCar(c, held, dt, track) {
   const steer = (held & BTN.RIGHT ? 1 : 0) - (held & BTN.LEFT ? 1 : 0);
   const sf = clamp(fwd0 / 70, -1, 1);
   c.a += steer * CAR.turn * sf * dt * (onRoad ? 1 : 0.85);
+  if (!steer && c.spin <= 0 && fwd0 > 20) {
+    // Steering assist: ease the nose along the road, and back toward the
+    // middle once the car gets near the edge. Steering always overrides it.
+    const edge = track.width * 0.3;
+    const pull = Math.abs(off) > edge ? clamp((-(off - Math.sign(off) * edge)) / 30, -0.45, 0.45) : 0;
+    const d = wrapAngle(tp.a + pull - c.a);
+    if (Math.abs(d) < 0.9) c.a += clamp(d, -CAR.assist * dt, CAR.assist * dt);
+  }
   if (c.a > Math.PI) c.a -= Math.PI * 2;
   if (c.a < -Math.PI) c.a += Math.PI * 2;
 
@@ -65,12 +90,13 @@ export function stepCar(c, held, dt, track) {
   const maxV = boosting ? CAR.boostV : onRoad ? CAR.maxV : CAR.grassV;
   const thr = held & BTN.UP || boosting ? (held & BTN.UP ? 1 : 0.6) : 0;
   const brk = held & BTN.DOWN;
-  if (thr) fwd += (boosting ? CAR.boostAccel : CAR.accel) * thr * dt;
+  // Gas only accelerates up to the limit (above it, after a boost, the car eases back down).
+  if (thr && fwd < maxV) fwd = Math.min(maxV, fwd + (boosting ? CAR.boostAccel : CAR.accel) * thr * dt);
   if (brk) {
     if (fwd > 0) fwd -= CAR.brake * dt;
     else fwd -= CAR.accel * 0.55 * dt;
   }
-  if (!thr && !brk) fwd = approach(fwd, 0, 55 * dt);
+  if (!thr && !brk) fwd = approach(fwd, 0, (c.spin > 0 ? 260 : 55) * dt);
   if (fwd > maxV) fwd = approach(fwd, maxV, (onRoad ? 160 : 330) * dt);
   if (fwd < -CAR.revV) fwd = -CAR.revV;
   lat *= Math.exp(-(onRoad ? CAR.gripRoad : CAR.gripGrass) * dt);
@@ -131,6 +157,9 @@ export function createRace(participants, settings = {}) {
       onRoad: true,
       drift: 0,
       boostHit: 0,
+      item: '',
+      spin: 0,
+      shield: 0,
     };
   });
   return {
@@ -142,6 +171,9 @@ export function createRace(participants, settings = {}) {
     laps,
     trackId: track.id,
     cars,
+    boxes: track.boxes.map(() => 0), // respawn timer per box, 0 = ready
+    rockets: [],
+    oils: [],
     events: [],
     nextId: 1,
     finished: 0,
@@ -177,6 +209,137 @@ function progressOf(c, track) {
   return c.lap * track.len + c.s;
 }
 
+// Leaders get defensive items, cars at the back the strong ones.
+function rollItem(s, c) {
+  const n = s.cars.length;
+  const back = n > 1 ? (c.place - 1) / (n - 1) : 0.5;
+  const w = { rocket: 1 + 3 * back, oil: 2 - back, shield: 1.5 - back * 0.5, turbo: 0.6 + 2 * back };
+  let r = Math.random() * (w.rocket + w.oil + w.shield + w.turbo);
+  for (const k of ['rocket', 'oil', 'shield', 'turbo']) {
+    r -= w[k];
+    if (r <= 0) return k;
+  }
+  return 'turbo';
+}
+
+// The car a rocket goes after: the closest one ahead on the track.
+function rocketTarget(s, c, track) {
+  const me = progressOf(c, track);
+  let best = null;
+  let bestD = Infinity;
+  for (const o of s.cars) {
+    if (o === c || o.fin != null) continue;
+    let d = progressOf(o, track) - me;
+    if (d <= 0 || d > 700) continue;
+    if (d < bestD) {
+      bestD = d;
+      best = o;
+    }
+  }
+  return best ? best.id : null;
+}
+
+function hitCar(s, c, kind) {
+  if (c.fin != null) return;
+  if (c.shield > 0) {
+    c.shield = 0;
+    addEvent(s, 'shieldhit', c.x, c.y);
+    return;
+  }
+  c.spin = SPIN_TIME[kind] || 1;
+  c.vx *= 0.35;
+  c.vy *= 0.35;
+  addEvent(s, kind === 'oil' ? 'slip' : 'boom', c.x, c.y);
+}
+
+function useItem(s, c, track) {
+  const fx = Math.cos(c.a);
+  const fy = Math.sin(c.a);
+  const k = c.item;
+  c.item = '';
+  if (k === 'rocket') {
+    s.rockets.push({ id: s.nextId++, owner: c.id, x: c.x + fx * 12, y: c.y + fy * 12, a: c.a, life: ROCKET_LIFE, ti: c.ti, target: rocketTarget(s, c, track) });
+    addEvent(s, 'launch', c.x, c.y);
+  } else if (k === 'oil') {
+    s.oils.push({ id: s.nextId++, owner: c.id, x: c.x - fx * 15, y: c.y - fy * 15, life: OIL_LIFE, arm: 0.8 });
+    if (s.oils.length > 12) s.oils.shift();
+    addEvent(s, 'drop', c.x - fx * 15, c.y - fy * 15);
+  } else if (k === 'shield') {
+    c.shield = SHIELD_TIME;
+    addEvent(s, 'shield', c.x, c.y);
+  } else if (k === 'turbo') {
+    c.boost = 1.6;
+    c.nitro = Math.min(100, c.nitro + 30);
+    addEvent(s, 'boost', c.x, c.y);
+  }
+}
+
+function stepItems(s, inputs, dt, track, racing) {
+  // Boxes: drive through one to get an item (if your slot is empty).
+  for (let i = 0; i < track.boxes.length; i++) {
+    if (s.boxes[i] > 0) {
+      s.boxes[i] = Math.max(0, s.boxes[i] - dt);
+      continue;
+    }
+    const b = track.boxes[i];
+    for (const c of s.cars) {
+      if ((c.x - b.x) ** 2 + (c.y - b.y) ** 2 > 11 * 11) continue;
+      s.boxes[i] = BOX_RESPAWN;
+      addEvent(s, 'box', b.x, b.y);
+      if (!c.item && c.fin == null) c.item = rollItem(s, c);
+      break;
+    }
+  }
+  if (racing) {
+    for (const c of s.cars) {
+      const inp = inputs[c.id];
+      if (c.item && c.fin == null && c.spin <= 0 && inp && inp.pressed & BTN.A2) useItem(s, c, track);
+    }
+  }
+  // Rockets home in on their target, or follow the road when they have none.
+  const n = track.pts.length;
+  for (const r of s.rockets) {
+    r.life -= dt;
+    const t = r.target && s.cars.find((c) => c.id === r.target && c.fin == null);
+    r.ti = nearestIndex(track, r.x, r.y, r.ti ?? -1);
+    let want;
+    if (t) want = Math.atan2(t.y - r.y, t.x - r.x);
+    else {
+      const p = track.pts[(r.ti + 6) % n];
+      want = Math.atan2(p.y - r.y, p.x - r.x);
+    }
+    r.a += clamp(wrapAngle(want - r.a), -ROCKET_TURN * dt, ROCKET_TURN * dt);
+    r.x += Math.cos(r.a) * ROCKET_SPEED * dt;
+    r.y += Math.sin(r.a) * ROCKET_SPEED * dt;
+    if (r.x < 0 || r.y < 0 || r.x > track.w || r.y > track.h) r.life = 0;
+    for (const c of s.cars) {
+      if (c.id === r.owner || r.life <= 0) continue;
+      if ((c.x - r.x) ** 2 + (c.y - r.y) ** 2 < 9 * 9) {
+        r.life = 0;
+        hitCar(s, c, 'rocket');
+      }
+    }
+    if (r.life <= 0 && r.life > -1) {
+      r.life = -1;
+      addEvent(s, 'pop', r.x, r.y);
+    }
+  }
+  s.rockets = s.rockets.filter((r) => r.life > 0);
+  // Oil slicks spin out whoever drives over them (the owner too, after a moment).
+  for (const o of s.oils) {
+    o.life -= dt;
+    o.arm -= dt;
+    for (const c of s.cars) {
+      if (o.life <= 0 || (c.id === o.owner && o.arm > 0)) continue;
+      if ((c.x - o.x) ** 2 + (c.y - o.y) ** 2 < OIL_R * OIL_R) {
+        o.life = 0;
+        hitCar(s, c, 'oil');
+      }
+    }
+  }
+  s.oils = s.oils.filter((o) => o.life > 0);
+}
+
 export function stepRace(s, inputs, dt) {
   const track = getTrack(s.trackId);
   s.t += dt;
@@ -199,6 +362,7 @@ export function stepRace(s, inputs, dt) {
     }
     updateProgress(s, c, track);
     if (racing && c.fin == null && c.lap > s.laps) {
+      c.item = '';
       c.fin = s.raceT;
       s.finished += 1;
       c.place = s.finished;
@@ -206,6 +370,8 @@ export function stepRace(s, inputs, dt) {
       addEvent(s, 'finish', c.x, c.y, c.place);
     }
   }
+
+  stepItems(s, inputs, dt, track, racing);
 
   // Car vs car.
   const cs = s.cars;
@@ -321,8 +487,14 @@ export function raceSnapshot(s, acks) {
       ni: Math.round(c.nitro),
       no: c.nitroOn ? 1 : 0,
       dr: c.drift,
+      it: ITEM_KINDS.indexOf(c.item || ''),
+      sp: r2(c.spin),
+      sh: c.shield > 0 ? 1 : 0,
       q: (acks && acks[c.id]) || 0,
     })),
+    bx: s.boxes.map((t) => (t > 0 ? 0 : 1)),
+    rk: s.rockets.map((r) => [r.id, r1(r.x), r1(r.y), r2(r.a)]),
+    oil: s.oils.map((o) => [o.id, r1(o.x), r1(o.y)]),
     ev: s.events.map((e) => [e.id, e.k, r1(e.x), r1(e.y), e.e]),
   };
 }
@@ -340,5 +512,7 @@ export function carFromSnap(sc) {
     nitro: sc.ni,
     nitroOn: !!sc.no,
     boostHit: 0,
+    spin: sc.sp || 0,
+    shield: sc.sh ? 1 : 0,
   };
 }
