@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ELEMENT_IDS, ELEMENTS, MOVES, PASSIVES, ULTS } from '@shared/duel.js';
+import { ELEMENT_IDS, ELEMENTS, MOVES, PASSIVES, ULTS, MAX_DUEL } from '@shared/duel.js';
 import { CAR_COLORS, CAR_COLOR_NAMES } from '@shared/race.js';
 import { TRACK_IDS, TRACK_NAMES } from '@shared/tracks.js';
 import { FighterImg, CarImg, copyText } from './bits.jsx';
@@ -76,10 +76,10 @@ export default function Lobby({ conn, onLeave }) {
   const mine = conn.localIds.map((id) => L.players.find((p) => p.id === id)).filter(Boolean);
   const me = mine[0];
   const inRoom = !!me;
-  const fighters = game === 'duel' ? L.players.slice(0, 2).map((p) => p.id) : null;
+  const fighters = game === 'duel' ? L.players.slice(0, MAX_DUEL).map((p) => p.id) : null;
   const takenColors = new Set(L.players.map((p) => p.c));
   const bots = L.players.filter((p) => p.b).length;
-  const canAddBot = game === 'duel' ? L.players.length < 2 : L.players.length < 8;
+  const canAddBot = game === 'duel' ? L.players.length < MAX_DUEL : L.players.length < 8;
 
   const start = () => {
     // Phones: this tap is our chance to go fullscreen (browsers need a gesture).
@@ -117,8 +117,8 @@ export default function Lobby({ conn, onLeave }) {
       <div className="lobby-grid">
         <section className="panel" aria-label="Игроки">
           <h3 className="label">
-            Игроки {L.players.length}/{game === 'duel' ? 2 : 8}
-            {game === 'duel' && L.players.length > 2 ? ' + зрители' : ''}
+            Игроки {Math.min(L.players.length, game === 'duel' ? MAX_DUEL : 8)}/{game === 'duel' ? MAX_DUEL : 8}
+            {game === 'duel' && L.players.length > MAX_DUEL ? ' + зрители' : ''}
           </h3>
           <ul className="players">
             {L.players.map((p, i) => {
@@ -134,7 +134,7 @@ export default function Lobby({ conn, onLeave }) {
                     {isMine && !local && <span className="tag mine">ты</span>}
                     {spectator && <span className="tag dim">зритель</span>}
                     {!p.b && !local && p.id !== L.host && <span className={`tag ${p.r ? 'ok' : 'dim'}`}>{p.r ? 'готов' : 'не готов'}</span>}
-                    {game === 'duel' && !spectator && <span className="tag dim">{i === 0 ? 'слева' : 'справа'}</span>}
+                    {game === 'duel' && !spectator && fighters.length === 2 && <span className="tag dim">{i === 0 ? 'слева' : 'справа'}</span>}
                   </span>
                   {host && p.b ? (
                     <button type="button" className="btn btn-ghost btn-small" onClick={() => conn.host('removeBot', p.id)} aria-label={`Убрать ${p.n}`}>
@@ -153,10 +153,13 @@ export default function Lobby({ conn, onLeave }) {
           {!local && (
             <p className="hint">
               Друг открывает эту же игру, вводит код <b>{L.code}</b> и нажимает «Войти».
-              {game === 'duel' ? ' Дерутся первые двое в списке.' : ''}
+              {game === 'duel' ? ` Дерутся до ${MAX_DUEL} первых в списке, каждый сам за себя; остальные смотрят.` : ''}
             </p>
           )}
           {game === 'race' && bots === 0 && host && <p className="hint">Боты займут пустые места, если добавить их кнопкой выше.</p>}
+          {game === 'duel' && host && canAddBot && (
+            <p className="hint">Можно вдвоём или вчетвером: добавь ботов или позови друзей — каждый сам за себя.</p>
+          )}
         </section>
 
         <section className="panel" aria-label="Выбор">

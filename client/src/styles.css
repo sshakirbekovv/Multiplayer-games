@@ -786,10 +786,50 @@ b {
 /* Right thumb: round icon buttons in an arc around the big main one. */
 .touch-cluster {
   position: absolute;
-  right: calc(12px + env(safe-area-inset-right, 0px));
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   pointer-events: auto;
   touch-action: none;
+}
+.touch-right {
+  right: calc(12px + env(safe-area-inset-right, 0px));
+}
+/* Duel d-pad (left thumb): wide left / right, smaller up / down. */
+.touch-dpad {
+  left: calc(14px + env(safe-area-inset-left, 0px));
+  width: calc(156 * var(--u));
+  height: calc(156 * var(--u));
+}
+.touch-btn.dpad-btn {
+  border-radius: 16px;
+}
+.dpad-btn .tb-icon {
+  width: 42%;
+  height: 42%;
+}
+.dp-l,
+.dp-r {
+  bottom: calc(48 * var(--u));
+  width: calc(70 * var(--u));
+  height: calc(60 * var(--u));
+}
+.dp-l {
+  left: 0;
+}
+.dp-r {
+  left: calc(86 * var(--u));
+}
+.dp-u,
+.dp-d {
+  left: calc(48 * var(--u));
+  width: calc(60 * var(--u));
+}
+.dp-u {
+  bottom: calc(114 * var(--u));
+  height: calc(42 * var(--u));
+}
+.dp-d {
+  bottom: 0;
+  height: calc(40 * var(--u));
 }
 .touch-duel .touch-right {
   width: calc(212 * var(--u));

@@ -23,7 +23,7 @@ export default function Menu({ name, setName, onStart, online, notice, watchRoom
           <h1 className="logo">
             ПИКСЕЛЬ<span>·</span>АРЕНА
           </h1>
-          <p className="tagline">Две онлайн-игры в одном окне: дуэль стихий один на один и гонки до восьми машин.</p>
+          <p className="tagline">Две онлайн-игры в одном окне: битва стихий до четырёх магов и гонки до восьми машин.</p>
         </div>
         <div className="who">
           <label htmlFor="nick" className="label">
@@ -51,13 +51,13 @@ export default function Menu({ name, setName, onStart, online, notice, watchRoom
         <article className="game-card duel">
           <div className="preview-wrap">
             <Preview game="duel" />
-            <span className="badge">1 на 1</span>
+            <span className="badge">до 4 игроков</span>
           </div>
           <div className="card-body">
             <h2>{GAME_TITLE.duel}</h2>
             <p>
               Выбери одну из четырёх стихий: огонь, воду, землю или воздух. У каждой своя пассивка и ульта: метеоритный дождь, цунами,
-              землетрясение или торнадо. Бейся на арене с платформами до двух побед в раундах.
+              землетрясение или торнадо. Бейся вдвоём или вчетвером, каждый сам за себя, на арене с тремя уровнями платформ — до двух побед в раундах.
               Стихии сталкиваются по кругу: вода гасит огонь, огонь сжигает ветер, ветер разбивает камень, камень пробивает воду.
             </p>
             <div className="actions">

@@ -1,8 +1,8 @@
-// Simple duel AI: keeps a preferred distance, shoots when lined up,
+// Simple duel AI: goes after the closest opponent, keeps a preferred distance, shoots when lined up,
 // shields or dodges incoming projectiles, fires its ultimate at a good moment
 // and gets out of the way of the opponent's one.
 import { BTN } from './input.js';
-import { MOVES, PROJ, PLATFORMS, FLOOR_Y, ULT_MAX, QUAKE_DELAY, WAVE_W } from './duel.js';
+import { MOVES, PROJ, PLATFORMS, FLOOR_Y, ULT_MAX, QUAKE_DELAY, WAVE_W, nearestFoe } from './duel.js';
 
 const PREF_DIST = { fire: 70, water: 95, earth: 85, air: 60 };
 
@@ -19,11 +19,12 @@ export class DuelBot {
 
   decide(s, dt) {
     const me = s.players.find((p) => p.id === this.id);
-    const foe = s.players.find((p) => p.id !== this.id);
     this.think -= dt;
     this.jumpCooldown -= dt;
     let pressed = 0;
-    if (!me || !foe || s.phase !== 'fight') return { held: 0, pressed: 0 };
+    if (!me || me.ko || s.phase !== 'fight') return { held: 0, pressed: 0 };
+    const foe = nearestFoe(s.players, me);
+    if (!foe) return { held: 0, pressed: 0 };
     if (this.think > 0) {
       const out = { held: this.held, pressed: this.pressed };
       this.pressed = 0;

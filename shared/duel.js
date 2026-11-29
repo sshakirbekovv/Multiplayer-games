@@ -1,4 +1,5 @@
-// "Повелители стихий" — 1v1 elemental duel. Pure simulation, no DOM.
+// "Повелители стихий" — elemental duel for 2–4 benders (every one for
+// themselves). Pure simulation, no DOM.
 import { BTN } from './input.js';
 import { approach, clamp, r1, r2 } from './util.js';
 
@@ -7,10 +8,13 @@ export const DUEL_H = 180;
 export const FLOOR_Y = 160;
 export const ARENA_L = 8;
 export const ARENA_R = DUEL_W - 8;
+// Three levels above the floor, each one a jump higher than the last.
 export const PLATFORMS = [
-  { x1: 36, x2: 112, y: 116 },
-  { x1: 208, x2: 284, y: 116 },
-  { x1: 122, x2: 198, y: 78 },
+  { x1: 22, x2: 104, y: 126 },
+  { x1: 216, x2: 298, y: 126 },
+  { x1: 116, x2: 204, y: 92 },
+  { x1: 30, x2: 100, y: 58 },
+  { x1: 220, x2: 290, y: 58 },
 ];
 export const PW = 10; // player hitbox width
 export const PH = 16; // player hitbox height
@@ -18,6 +22,7 @@ const GRAV = 820;
 const MAX_FALL = 420;
 export const ROUND_TIME = 75;
 export const WINS_NEEDED = 2;
+export const MAX_DUEL = 4; // fighters in one match; more players in the room watch
 
 export const ELEMENT_IDS = ['fire', 'water', 'earth', 'air'];
 export const ELEMENTS = {
@@ -96,13 +101,18 @@ export const ST = { IDLE: 0, RUN: 1, AIR: 2, CAST: 3, HURT: 4, SHIELD: 5, DASH: 
 const WALL_W = 8;
 const WALL_H = 26;
 
-function spawnState(slot) {
+// Start positions on the floor, by number of fighters.
+const SPAWN_X = { 2: [64, 256], 3: [56, 264, 160], 4: [40, 280, 120, 200] };
+
+function spawnState(slot, n = 2) {
+  const xs = SPAWN_X[Math.max(2, Math.min(MAX_DUEL, n))];
+  const x = xs[slot] ?? xs[0];
   return {
-    x: slot === 0 ? 64 : DUEL_W - 64,
+    x,
     y: FLOOR_Y,
     vx: 0,
     vy: 0,
-    face: slot === 0 ? 1 : -1,
+    face: x < DUEL_W / 2 ? 1 : -1,
     onGround: true,
     groundPlat: -1,
     jumpsLeft: 0,
@@ -135,14 +145,14 @@ export function createDuel(participants) {
     timer: 2.2,
     round: 1,
     roundTime: ROUND_TIME,
-    players: participants.slice(0, 2).map((p, i) => ({
+    players: participants.slice(0, MAX_DUEL).map((p, i, all) => ({
       id: p.id,
       name: p.name,
-      el: ELEMENTS[p.choice] ? p.choice : ELEMENT_IDS[i],
+      el: ELEMENTS[p.choice] ? p.choice : ELEMENT_IDS[i % 4],
       slot: i,
       wins: 0,
       ult: 0, // kept between rounds: a lost round leaves you with a charged ultimate
-      ...spawnState(i),
+      ...spawnState(i, all.length),
     })),
     projs: [],
     walls: [],
@@ -310,8 +320,34 @@ function rand(s) {
   return (s.seed % 100000) / 100000;
 }
 
-function foeOf(s, p) {
-  return s.players.find((q) => q.id !== p.id) || null;
+// Closest opponent still in the round. Works on sim players and on snapshot
+// players alike (those carry `st` instead of `ko`).
+export function nearestFoe(list, me) {
+  let best = null;
+  let bestD = Infinity;
+  for (const q of list) {
+    if (q.id === me.id || q.hp <= 0 || q.ko || q.st === ST.KO) continue;
+    const d = Math.hypot(q.x - me.x, (q.y - me.y) * 1.5);
+    if (d < bestD) {
+      bestD = d;
+      best = q;
+    }
+  }
+  return best;
+}
+
+function alive(p) {
+  return !!p && !p.ko && p.hp > 0;
+}
+
+// The ultimate's current target: the one picked when it was cast while they
+// are still standing, otherwise whoever is closest to its owner now.
+function ultTarget(s, u, owner) {
+  const t = s.players.find((p) => p.id === u.target);
+  if (alive(t)) return t;
+  const n = nearestFoe(s.players, owner);
+  u.target = n ? n.id : null;
+  return n;
 }
 
 function gainUlt(p, amount) {
@@ -428,10 +464,11 @@ function hitPlayer(s, t, dmg, kbx, lift, element, extra = {}) {
 
 function doUlt(s, p) {
   const kind = ULTS[p.el].kind;
-  const u = { id: s.nextId++, k: kind, owner: p.id, t: 0, n: 0 };
-  if (kind === 'wave') Object.assign(u, { x: p.x - p.face * 6, dir: p.face, hit: false });
+  const foe = nearestFoe(s.players, p);
+  const u = { id: s.nextId++, k: kind, owner: p.id, t: 0, n: 0, target: foe ? foe.id : null };
+  if (kind === 'wave') Object.assign(u, { x: p.x - p.face * 6, dir: p.face, hits: [] });
   else if (kind === 'quake') u.marks = [];
-  else if (kind === 'tornado') Object.assign(u, { x: clamp(p.x + p.face * 26, ARENA_L + 10, ARENA_R - 10), vx: 0, life: 3.2, caught: 0, tick: 0, holdY: 0 });
+  else if (kind === 'tornado') Object.assign(u, { x: clamp(p.x + p.face * 26, ARENA_L + 10, ARENA_R - 10), vx: 0, life: 3.2, caught: 0, tick: 0, holdY: 0, victim: null });
   s.ults = s.ults.filter((x) => x.owner !== p.id);
   s.ults.push(u);
   addEvent(s, 'ult', p.x, p.y - 10, ELEMENT_IDS.indexOf(p.el));
@@ -440,15 +477,20 @@ function doUlt(s, p) {
 function stepUlts(s, dt) {
   for (const u of s.ults) {
     const owner = s.players.find((p) => p.id === u.owner);
-    const foe = owner && foeOf(s, owner);
     u.t += dt;
-    if (!owner || !foe) {
+    if (!owner) {
       u.dead = true;
       continue;
     }
+    const foes = s.players.filter((p) => p.id !== owner.id && alive(p));
     if (u.k === 'rain') {
       // 7 meteors in a spread pattern around where the opponent is heading:
       // standing still costs you most of them, running dodges some.
+      const foe = ultTarget(s, u, owner);
+      if (!foe) {
+        u.dead = true;
+        continue;
+      }
       while (u.n < 7 && u.t >= 0.3 + u.n * 0.2) {
         const off = RAIN_PATTERN[u.n];
         u.n++;
@@ -481,13 +523,17 @@ function stepUlts(s, dt) {
           addEvent(s, 'clash', pr.x, pr.y, 1);
         }
       }
-      if (!u.hit && !foe.ko && Math.abs(foe.x - u.x) * 2 < WAVE_W + PW && foe.y > FLOOR_Y - WAVE_H + 2) {
-        u.hit = hitPlayer(s, foe, 16, u.dir * 280, 220, 'water', { slow: 2, by: owner, ult: true });
+      // Sweeps every opponent on the floor, each one once.
+      for (const foe of foes) {
+        if (u.hits.includes(foe.id) || Math.abs(foe.x - u.x) * 2 >= WAVE_W + PW || foe.y <= FLOOR_Y - WAVE_H + 2) continue;
+        if (hitPlayer(s, foe, 16, u.dir * 280, 220, 'water', { slow: 2, by: owner, ult: true })) u.hits.push(foe.id);
       }
     } else if (u.k === 'quake') {
       // Three eruptions; each one is marked by a crack where the opponent stood.
       while (u.n < 3 && u.t >= 0.15 + u.n * 0.45) {
         u.n++;
+        const foe = ultTarget(s, u, owner);
+        if (!foe) continue;
         const x = clamp(foe.x + foe.vx * 0.2, ARENA_L + 10, ARENA_R - 10);
         const y = foe.onGround ? foe.y : surfaceBelow(x, foe.y);
         u.marks.push({ x, y, t: 0, done: false });
@@ -498,8 +544,10 @@ function stepUlts(s, dt) {
         if (!m.done && m.t >= QUAKE_DELAY) {
           m.done = true;
           addEvent(s, 'spikes', m.x, m.y - 6, 2);
-          if (!foe.ko && Math.abs(foe.x - m.x) < 14 && foe.y > m.y - 8 && foe.y <= m.y + 1) {
-            hitPlayer(s, foe, 10, (foe.x >= m.x ? 1 : -1) * 70, 330, 'earth', { by: owner, ult: true });
+          for (const foe of foes) {
+            if (Math.abs(foe.x - m.x) < 14 && foe.y > m.y - 8 && foe.y <= m.y + 1) {
+              hitPlayer(s, foe, 10, (foe.x >= m.x ? 1 : -1) * 70, 330, 'earth', { by: owner, ult: true });
+            }
           }
         }
       }
@@ -507,6 +555,11 @@ function stepUlts(s, dt) {
       if (u.n >= 3 && !u.marks.length) u.dead = true;
     } else if (u.k === 'tornado') {
       u.life -= dt;
+      const foe = u.caught > 0 ? s.players.find((p) => p.id === u.victim) : ultTarget(s, u, owner);
+      if (u.caught > 0 && !foe) {
+        u.dead = true;
+        continue;
+      }
       if (u.caught > 0) {
         // Spin the opponent inside the funnel, then fling them.
         u.caught += dt;
@@ -527,17 +580,21 @@ function stepUlts(s, dt) {
           hitPlayer(s, foe, 6, (foe.x >= owner.x ? 1 : -1) * 260, 260, 'air', { by: owner, ult: true });
         }
       } else {
-        const dx = foe.x - u.x;
-        u.vx = approach(u.vx || 0, Math.sign(dx) * 80, 160 * dt);
-        u.x = clamp(u.x + u.vx * dt, ARENA_L + 10, ARENA_R - 10);
-        if (!foe.ko && foe.dash <= 0) {
+        // Drifts toward its target and pulls in everyone close by.
+        if (foe) u.vx = approach(u.vx || 0, Math.sign(foe.x - u.x) * 80, 160 * dt);
+        u.x = clamp(u.x + (u.vx || 0) * dt, ARENA_L + 10, ARENA_R - 10);
+        for (const f of foes) {
+          if (f.dash > 0) continue;
+          const dx = f.x - u.x;
           // Pull is slower than running: you can escape by running away.
-          if (Math.abs(dx) < 46) foe.x = clamp(foe.x - Math.sign(dx) * 55 * dt, ARENA_L + PW / 2, ARENA_R - PW / 2);
-          if (Math.abs(foe.x - u.x) < 9 && foe.y > TORNADO_TOP) {
+          if (Math.abs(dx) < 46) f.x = clamp(f.x - Math.sign(dx) * 55 * dt, ARENA_L + PW / 2, ARENA_R - PW / 2);
+          if (Math.abs(f.x - u.x) < 9 && f.y > TORNADO_TOP) {
             u.caught = 1e-4;
+            u.victim = f.id;
             u.tick = 0;
-            u.holdY = Math.max(TORNADO_TOP + 16, foe.y - 38);
-            addEvent(s, 'caught', foe.x, foe.y - 8, 3);
+            u.holdY = Math.max(TORNADO_TOP + 16, f.y - 38);
+            addEvent(s, 'caught', f.x, f.y - 8, 3);
+            break;
           }
         }
         // The funnel swallows enemy projectiles.
@@ -731,7 +788,7 @@ function stepWalls(s, dt) {
 }
 
 function resetRound(s) {
-  s.players.forEach((p, i) => Object.assign(p, spawnState(i)));
+  s.players.forEach((p, i) => Object.assign(p, spawnState(i, s.players.length)));
   s.projs = [];
   s.walls = [];
   s.ults = [];
@@ -744,20 +801,19 @@ export function stepDuel(s, inputs, dt) {
   s.t += dt;
   s.events = s.events.filter((e) => s.t - e.t < 0.7);
   const fighting = s.phase === 'fight';
-  const [a, b] = s.players;
 
   for (const p of s.players) {
-    const other = p === a ? b : a;
+    const foe = nearestFoe(s.players, p);
     const inp = (fighting && inputs[p.id]) || { held: 0, pressed: 0 };
-    stepMovement(p, inp.held, inp.pressed, dt, s.walls, other ? other.x : null);
+    stepMovement(p, inp.held, inp.pressed, dt, s.walls, foe ? foe.x : null);
     stepCombat(s, p, inp.held, inp.pressed, dt);
   }
 
-  // Air dash contact damage.
+  // Air dash contact damage (the first opponent it runs into).
   for (const p of s.players) {
     if (p.dash > 0 && !p.dashHit) {
-      const t = p === a ? b : a;
-      if (t && overlap(p.x, p.y - PH / 2, PW + 4, PH, t.x, t.y - PH / 2, PW, PH)) {
+      const t = s.players.find((q) => q !== p && alive(q) && overlap(p.x, p.y - PH / 2, PW + 4, PH, q.x, q.y - PH / 2, PW, PH));
+      if (t) {
         p.dashHit = true;
         hitPlayer(s, t, 7, p.face * 260, 160, 'air', { by: p });
       }
@@ -776,17 +832,23 @@ export function stepDuel(s, inputs, dt) {
     }
   } else if (s.phase === 'fight') {
     s.roundTime -= dt;
-    const dead = s.players.filter((p) => p.hp <= 0);
-    if (dead.length || s.roundTime <= 0 || s.players.length < 2) {
-      let winner = null;
-      if (s.players.length < 2) winner = s.players[0] || null;
-      else if (dead.length === 1) winner = s.players.find((p) => p.hp > 0);
-      else if (dead.length === 0) {
-        if (a.hp !== b.hp) winner = a.hp > b.hp ? a : b;
-      }
-      for (const p of dead) {
+    // Knocked out benders lie where they fell until the round is over.
+    for (const p of s.players) {
+      if (p.hp <= 0 && !p.ko) {
         p.ko = true;
+        p.shield = false;
         addEvent(s, 'ko', p.x, p.y - 8);
+      }
+    }
+    const standing = s.players.filter((p) => !p.ko);
+    if (standing.length <= 1 || s.roundTime <= 0) {
+      // Last one standing wins; on time-out the healthiest one, unless tied.
+      let winner = null;
+      if (standing.length === 1) winner = standing[0];
+      else if (standing.length > 1) {
+        const top = Math.max(...standing.map((p) => p.hp));
+        const best = standing.filter((p) => p.hp === top);
+        if (best.length === 1) winner = best[0];
       }
       if (winner) winner.wins += 1;
       s.roundWinner = winner ? winner.id : 'draw';
@@ -797,6 +859,7 @@ export function stepDuel(s, inputs, dt) {
     s.timer -= dt;
     if (s.timer <= 0) {
       const champ = s.players.find((p) => p.wins >= WINS_NEEDED) || (s.players.length < 2 ? s.players[0] : null);
+      // (Only one player can reach WINS_NEEDED per round, so `find` is safe.)
       if (champ) {
         s.winner = champ.id;
         s.phase = 'matchEnd';
@@ -814,11 +877,15 @@ export function stepDuel(s, inputs, dt) {
   }
 }
 
+// A fighter left mid-match. With one opponent left, that one wins the match;
+// with more, the leaver just drops out and the round goes on.
 export function duelForfeit(s, id) {
   const leaving = s.players.find((p) => p.id === id);
   if (!leaving || s.winner) return;
-  const other = s.players.find((p) => p.id !== id);
   s.players = s.players.filter((p) => p.id !== id);
+  s.ults = s.ults.filter((u) => u.owner !== id);
+  if (s.players.length > 1) return;
+  const other = s.players[0];
   if (other) {
     other.wins = Math.max(other.wins, WINS_NEEDED);
     s.winner = other.id;
@@ -832,7 +899,9 @@ export function duelResults(s) {
   return {
     game: 'duel',
     winner: w ? { id: w.id, name: w.name, el: w.el } : null,
-    rows: s.players.map((p) => ({ id: p.id, name: p.name, el: p.el, wins: p.wins })),
+    rows: s.players
+      .map((p) => ({ id: p.id, name: p.name, el: p.el, wins: p.wins }))
+      .sort((a, b) => (b.id === s.winner) - (a.id === s.winner) || b.wins - a.wins),
   };
 }
 

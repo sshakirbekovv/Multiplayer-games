@@ -2,7 +2,7 @@
 // or inside the host's browser for offline / claude.ai room play.
 import { edgesToPressed } from './input.js';
 import { FIXED_DT } from './util.js';
-import { createDuel, stepDuel, duelSnapshot, duelResults, duelForfeit, ELEMENT_IDS } from './duel.js';
+import { createDuel, stepDuel, duelSnapshot, duelResults, duelForfeit, ELEMENT_IDS, MAX_DUEL } from './duel.js';
 import { createRace, stepRace, raceSnapshot, raceResults, raceRemoveCar, MAX_RACERS, CAR_COLORS } from './race.js';
 import { DuelBot } from './duelBot.js';
 import { RaceBot } from './raceBot.js';
@@ -145,9 +145,8 @@ export class RoomCore {
   }
 
   addBot() {
-    const limit = this.game === 'duel' ? 2 : MAX_RACERS;
-    const racers = this.game === 'duel' ? this.players.length : this.players.length;
-    if (racers >= limit || this.players.length >= MAX_ROOM) return null;
+    const limit = this.game === 'duel' ? MAX_DUEL : MAX_RACERS;
+    if (this.players.length >= limit || this.players.length >= MAX_ROOM) return null;
     const id = `bot-${++this.botSeq}-${Math.floor(Math.random() * 1e6).toString(36)}`;
     const name = BOT_NAMES[(this.botSeq - 1) % BOT_NAMES.length];
     let choice;
@@ -174,7 +173,7 @@ export class RoomCore {
   }
 
   participants() {
-    if (this.game === 'duel') return this.players.slice(0, 2);
+    if (this.game === 'duel') return this.players.slice(0, MAX_DUEL);
     return this.players.slice(0, MAX_RACERS);
   }
 

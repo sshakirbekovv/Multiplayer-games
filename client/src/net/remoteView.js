@@ -1,7 +1,7 @@
 // Client-side view of a remote (server or browser-host) simulation:
 // snapshot interpolation for everyone else, prediction for yourself.
 import { FIXED_DT, lerp, lerpAngle } from '@shared/util.js';
-import { stepMovement, playerFromSnap, wallsFromSnap } from '@shared/duel.js';
+import { stepMovement, playerFromSnap, wallsFromSnap, nearestFoe } from '@shared/duel.js';
 import { stepCar, carFromSnap } from '@shared/race.js';
 import { getTrack } from '@shared/tracks.js';
 
@@ -73,7 +73,7 @@ export class RemoteView {
     if (!snap) return;
     if (snap.g === 'duel') {
       const active = snap.ph === 'fight';
-      const foe = snap.ps.find((x) => x.id !== this.selfId);
+      const foe = nearestFoe(snap.ps, p);
       stepMovement(p, active ? entry.held : 0, active ? entry.pressed : 0, FIXED_DT, p._walls, foe ? foe.x : null);
     } else if (snap.g === 'race') {
       if (snap.ph === 'count') return;

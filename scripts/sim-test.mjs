@@ -5,7 +5,7 @@ import { RoomCore } from '../shared/room.js';
 import { RaceBot } from '../shared/raceBot.js';
 import { DuelBot } from '../shared/duelBot.js';
 import { BTN } from '../shared/input.js';
-import { ELEMENT_IDS, ULT_MAX, createDuel, stepDuel, duelSnapshot } from '../shared/duel.js';
+import { ELEMENT_IDS, ULT_MAX, MAX_DUEL, PLATFORMS, createDuel, stepDuel, stepMovement, duelSnapshot } from '../shared/duel.js';
 
 const DT = 1 / 60;
 const maxBytes = (o) => Buffer.byteLength(JSON.stringify(o));
@@ -143,5 +143,77 @@ for (const el of ELEMENT_IDS) {
   assert.ok(b.hp > 95 && b.stun === 0 && b.skinCd > 0, 'stone skin did not soak the first hit');
 }
 console.log('duel: ultimates and passives ok');
+
+// 7. Free-for-all: four bots finish a match with one winner, and the
+// presence payload (lobby + snapshot) stays small enough.
+{
+  const r = new RoomCore({ code: 'T', game: 'duel' });
+  for (let i = 0; i < 6; i++) r.addBot();
+  assert.equal(r.players.length, MAX_DUEL, 'room took more fighters than a match holds');
+  r.start();
+  assert.equal(r.sim.players.length, MAX_DUEL);
+  assert.equal(new Set(r.sim.players.map((p) => p.x)).size, MAX_DUEL, 'fighters spawn on top of each other');
+  let t = 0;
+  let big = 0;
+  while (r.phase === 'playing' && t < 600) {
+    r.tick(DT);
+    t += DT;
+    if (r.phase === 'playing') big = Math.max(big, maxBytes({ L: r.lobbyState(), S: r.snapshot() }));
+  }
+  assert.equal(r.phase, 'results', '4-player duel did not finish');
+  assert.ok(r.results.winner, '4-player duel has no winner');
+  assert.equal(r.results.rows[0].id, r.results.winner.id, 'winner is not listed first');
+  assert.ok(big < 3900, `4-player payload too big: ${big}`);
+  console.log(`duel: 4 bots finished in ${t.toFixed(1)}s, winner ${r.results.winner.name}, max payload ${big}B`);
+}
+
+// 8. Ultimates hit every opponent they reach, and a leaver doesn't end a 3-way match.
+{
+  const s = createDuel([{ id: 'a', choice: 'water' }, { id: 'b', choice: 'fire' }, { id: 'c', choice: 'earth' }]);
+  s.phase = 'fight';
+  Object.assign(s.players[0], { x: 60, face: 1, ult: ULT_MAX });
+  Object.assign(s.players[1], { x: 150 });
+  Object.assign(s.players[2], { x: 230 });
+  s.players[2].skinCd = 99; // no stone skin, so the hit shows up as damage
+  for (let i = 0; i < 200; i++) stepDuel(s, { a: { held: 0, pressed: i === 0 ? BTN.A4 : 0 } }, DT);
+  assert.ok(s.players[1].hp < 100 && s.players[2].hp < 100, 'tsunami did not sweep both opponents');
+}
+{
+  const r = new RoomCore({ code: 'T', game: 'duel' });
+  r.addPlayer('h', 'Human');
+  r.addBot();
+  r.addBot();
+  r.start();
+  for (let i = 0; i < 200; i++) r.tick(DT);
+  r.removePlayer('h');
+  assert.equal(r.sim.players.length, 2);
+  assert.ok(!r.sim.winner, 'a leaver ended a match that still has two fighters');
+  let t = 0;
+  while (r.phase === 'playing' && t < 400) {
+    r.tick(DT);
+    t += DT;
+  }
+  assert.equal(r.phase, 'results', 'match did not finish after a player left');
+}
+
+// 9. Every element can climb all three levels: floor -> level 1 -> 2 -> 3.
+for (const el of ELEMENT_IDS) {
+  const [p] = createDuel([{ id: 'a', choice: el }, { id: 'b', choice: 'fire' }]).players;
+  const climb = (x, hold, want) => {
+    Object.assign(p, { x, vx: 0, vy: 0 });
+    stepMovement(p, hold, BTN.UP, DT, []);
+    for (let i = 0; i < 120 && !p.onGround; i++) stepMovement(p, hold, 0, DT, []);
+    assert.equal(p.groundPlat, want, `${el} did not reach platform ${want} (landed at y=${p.y.toFixed(0)})`);
+  };
+  climb(60, 0, 0); // floor -> level 1 (left)
+  climb(98, BTN.RIGHT, 2); // level 1 -> level 2 (middle)
+  climb(122, BTN.LEFT, 3); // level 2 -> level 3 (left)
+  assert.deepEqual(
+    [...new Set(PLATFORMS.map((pl) => pl.y))].length,
+    3,
+    'arena should have three platform levels',
+  );
+}
+console.log('duel: free-for-all and three levels ok');
 void DuelBot;
 console.log('all checks passed');

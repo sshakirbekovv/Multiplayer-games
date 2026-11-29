@@ -1,10 +1,11 @@
 // On-screen controls for phones, laid over the sides of the game like in
-// mobile games: a floating joystick under the left thumb (it appears where the
-// thumb lands), round icon buttons under the right one. A finger can slide
-// from button to button without lifting. Buttons show when a move is ready.
+// mobile games. Left thumb: arrow d-pad in the duel, a floating joystick in
+// the race (it appears where the thumb lands). Right thumb: round icon
+// buttons that show when a move is ready. A finger can slide from button to
+// button without lifting.
 import { useEffect, useRef, useState } from 'react';
 import { BTN } from '@shared/input.js';
-import { MOVES, ULT_MAX } from '@shared/duel.js';
+import { MOVES, ULT_MAX, ST } from '@shared/duel.js';
 import { setTouchBits } from './keyboard.js';
 import { ELEMENT_COLORS } from './sprites.js';
 
@@ -49,6 +50,10 @@ const ICONS = {
   gas: <path d="M12 2.5 20.5 12H15v9.5H9V12H3.5z" />,
   brake: <path d="M12 21.5 3.5 12H9V2.5h6V12h5.5z" />,
   nitro: <path d="M13.8 1.8 4.5 13.6h6.3L9.4 22.2l10.1-12h-6.4z" />,
+  up: <path d="M12 5.5 20 17.5H4z" />,
+  down: <path d="M12 18.5 4 6.5h16z" />,
+  left: <path d="M5.5 12 17.5 4v16z" />,
+  right: <path d="M18.5 12 6.5 20V4z" />,
 };
 
 function Icon({ name }) {
@@ -69,7 +74,15 @@ function Ring({ frac }) {
   );
 }
 
-// `pos` names a slot in the CSS (see .tb-* in styles.css).
+// Duel d-pad under the left thumb (slots .dp-* in styles.css).
+const DPAD = [
+  { key: 'up', bit: BTN.UP, icon: 'up', pos: 'u', name: 'Прыжок' },
+  { key: 'left', bit: BTN.LEFT, icon: 'left', pos: 'l', name: 'Влево' },
+  { key: 'right', bit: BTN.RIGHT, icon: 'right', pos: 'r', name: 'Вправо' },
+  { key: 'down', bit: BTN.DOWN, icon: 'down', pos: 'd', name: 'Спрыгнуть' },
+];
+
+// Right-thumb buttons; `pos` names a slot in the CSS (see .tb-* in styles.css).
 const BUTTONS = {
   duel: [
     { key: 'atk', bit: BTN.A1, icon: 'attack', pos: 'main', name: 'Удар' },
@@ -85,19 +98,11 @@ const BUTTONS = {
   ],
 };
 
-// Joystick deflection (-1..1 each axis, y down) to buttons.
-function stickBits(game, x, y) {
+// Race joystick: sideways deflection (-1..1) steers.
+function stickBits(x) {
   let b = 0;
-  if (game === 'race') {
-    if (x < -0.22) b |= BTN.LEFT;
-    if (x > 0.22) b |= BTN.RIGHT;
-    return b;
-  }
-  if (x < -0.3) b |= BTN.LEFT;
-  if (x > 0.3) b |= BTN.RIGHT;
-  // Up / down only when pushed clearly that way, so running never jumps.
-  if (y < -0.5 && -y > Math.abs(x) * 0.75) b |= BTN.UP;
-  if (y > 0.5 && y > Math.abs(x) * 0.75) b |= BTN.DOWN;
+  if (x < -0.22) b |= BTN.LEFT;
+  if (x > 0.22) b |= BTN.RIGHT;
   return b;
 }
 
@@ -126,7 +131,7 @@ function readStatus(game, snap, selfId) {
     return me ? { nitro: Math.round(me.ni / 5) / 20 } : null;
   }
   const me = snap.ps && snap.ps.find((p) => p.id === selfId);
-  if (!me) return null;
+  if (!me || me.st === ST.KO) return null;
   const M = MOVES[me.el];
   const cd = me.c2 > 0 ? 1 - me.c2 / M.a2.cd : 1;
   const sup = Math.min(cd, me.chi / M.a2.chi, 1);
@@ -145,13 +150,13 @@ const buzz = (ms = 8) => {
 
 export default function TouchControls({ game, snapRef, selfId }) {
   const buttons = BUTTONS[game] || BUTTONS.duel;
+  const dpad = game === 'duel';
   const bitOf = useRef(new Map());
-  bitOf.current = new Map(buttons.map((b) => [b.key, b.bit]));
-  const pressed = useRef(new Map()); // pointerId -> button key (right side)
+  bitOf.current = new Map([...(dpad ? DPAD : []), ...buttons].map((b) => [b.key, b.bit]));
+  const pressed = useRef(new Map()); // pointerId -> button key
   const stick = useRef({ id: null, cx: 0, cy: 0, x: 0, y: 0, r: 40 });
   const [down, setDown] = useState(() => new Set());
   const [status, setStatus] = useState(null);
-  const right = useRef(null);
   const zone = useRef(null);
   const base = useRef(null);
   const knob = useRef(null);
@@ -178,7 +183,7 @@ export default function TouchControls({ game, snapRef, selfId }) {
 
   const sync = () => {
     const s = stick.current;
-    let bits = s.id != null ? stickBits(game, s.x, s.y) : 0;
+    let bits = s.id != null ? stickBits(s.x) : 0;
     const keys = new Set();
     for (const k of pressed.current.values()) {
       if (!k) continue;
@@ -250,10 +255,10 @@ export default function TouchControls({ game, snapRef, selfId }) {
     },
     onPointerMove: (e) => {
       if (e.pointerId !== stick.current.id) return;
-      const before = stickBits(game, stick.current.x, stick.current.y);
+      const before = stickBits(stick.current.x);
       moveStick(e);
       drawStick();
-      if (stickBits(game, stick.current.x, stick.current.y) !== before) sync();
+      if (stickBits(stick.current.x) !== before) sync();
     },
     onPointerUp: (e) => {
       if (e.pointerId !== stick.current.id) return;
@@ -265,10 +270,10 @@ export default function TouchControls({ game, snapRef, selfId }) {
   };
   stickEvents.onPointerCancel = stickEvents.onPointerUp;
 
-  // ---------- buttons ----------
+  // ---------- buttons (d-pad and right cluster alike) ----------
   const btnEvents = {
     onPointerDown: (e) => {
-      const k = buttonAt(right.current, e.clientX, e.clientY);
+      const k = buttonAt(e.currentTarget, e.clientX, e.clientY);
       if (!k) return;
       e.preventDefault();
       capture(e);
@@ -278,7 +283,7 @@ export default function TouchControls({ game, snapRef, selfId }) {
     },
     onPointerMove: (e) => {
       if (!pressed.current.has(e.pointerId)) return;
-      const k = buttonAt(right.current, e.clientX, e.clientY);
+      const k = buttonAt(e.currentTarget, e.clientX, e.clientY);
       if (k === pressed.current.get(e.pointerId)) return;
       pressed.current.set(e.pointerId, k);
       if (k) buzz();
@@ -316,14 +321,26 @@ export default function TouchControls({ game, snapRef, selfId }) {
     );
   };
 
+  const arrow = (b) => (
+    <span key={b.key} data-tk={b.key} className={`touch-btn dpad-btn dp-${b.pos}${down.has(b.key) ? ' on' : ''}`} aria-label={b.name}>
+      <Icon name={b.icon} />
+    </span>
+  );
+
   return (
     <div className={`touch touch-${game}`} aria-hidden="true">
-      <div ref={zone} className="touch-stick-zone" {...stickEvents}>
-        <div ref={base} className="stick-base">
-          <div ref={knob} className="stick-knob" />
+      {dpad ? (
+        <div className="touch-cluster touch-dpad" {...btnEvents}>
+          {DPAD.map(arrow)}
         </div>
-      </div>
-      <div ref={right} className="touch-cluster touch-right" {...btnEvents}>
+      ) : (
+        <div ref={zone} className="touch-stick-zone" {...stickEvents}>
+          <div ref={base} className="stick-base">
+            <div ref={knob} className="stick-knob" />
+          </div>
+        </div>
+      )}
+      <div className="touch-cluster touch-right" {...btnEvents}>
         {buttons.map(btn)}
       </div>
     </div>

@@ -148,6 +148,13 @@ function buildArena() {
   return c;
 }
 
+// Compact HUD block for 3–4 fighters: two columns, two rows.
+const SMALL_W = 100;
+function smallSlot(i) {
+  const left = i % 2 === 0;
+  return { left, x: left ? 10 : DUEL_W - 10 - SMALL_W, y: 3 + (i >> 1) * 19 };
+}
+
 function frameFor(p, now) {
   switch (p.st) {
     case ST.RUN:
@@ -581,8 +588,27 @@ export function createDuelRenderer(opts = {}) {
       g.save();
       g.translate(m, 0);
 
-      // Bars (pixel style)
+      // Bars (pixel style): two big ones in a duel, compact ones for 3–4.
+      const many = snap.ps.length > 2;
       const [a, b] = snap.ps;
+      const ultGlow = Math.floor(now / 150) % 2 ? '#fff3c4' : '#ffd25e';
+      const pips = (p, x, y) => {
+        for (let i = 0; i < WINS_NEEDED; i++) {
+          g.fillStyle = '#120d24';
+          g.fillRect(x(i) - 1, y, 6, 6);
+          g.fillStyle = i < p.w ? '#ffe08a' : '#3a2d4a';
+          g.fillRect(x(i), y + 1, 4, 4);
+        }
+      };
+      const drawSmallBars = (p, i) => {
+        const { left, x, y } = smallSlot(i);
+        const C = ELEMENT_COLORS[p.el];
+        const d = left ? 1 : -1;
+        bar(g, x, y + 7, SMALL_W, 4, p.hp / 100, p.hp > 30 ? '#6be38f' : '#ff5d6c', '#3a2140', d);
+        bar(g, left ? x : x + SMALL_W - 70, y + 13, 70, 2, p.chi / 100, C.main, '#2a2350', d);
+        bar(g, left ? x : x + SMALL_W - 70, y + 17, 70, 1, (p.u || 0) / ULT_MAX, p.u >= ULT_MAX ? ultGlow : '#c9a24a', '#2a2350', d);
+        pips(p, (k) => (left ? x + SMALL_W + 4 + k * 7 : x - 10 - k * 7), y + 6);
+      };
       const drawBars = (p, left) => {
         if (!p) return;
         const x = left ? 10 : DUEL_W - 10 - 112;
@@ -591,32 +617,42 @@ export function createDuelRenderer(opts = {}) {
         bar(g, left ? x : x + 32, 23, 80, 3, p.chi / 100, C.main, '#2a2350', left ? 1 : -1);
         // Elemental power: the ultimate meter.
         const ready = p.u >= ULT_MAX;
-        const glow = Math.floor(now / 150) % 2 ? '#fff3c4' : '#ffd25e';
-        bar(g, left ? x : x + 32, 28, 80, 2, (p.u || 0) / ULT_MAX, ready ? glow : '#c9a24a', '#2a2350', left ? 1 : -1);
-        for (let i = 0; i < WINS_NEEDED; i++) {
-          const px = left ? x + 116 + i * 7 : x - 10 - i * 7;
-          g.fillStyle = '#120d24';
-          g.fillRect(px - 1, 14, 6, 6);
-          g.fillStyle = i < p.w ? '#ffe08a' : '#3a2d4a';
-          g.fillRect(px, 15, 4, 4);
-        }
+        bar(g, left ? x : x + 32, 28, 80, 2, (p.u || 0) / ULT_MAX, ready ? ultGlow : '#c9a24a', '#2a2350', left ? 1 : -1);
+        pips(p, (i) => (left ? x + 116 + i * 7 : x - 10 - i * 7), 14);
       };
-      drawBars(a, true);
-      drawBars(b, false);
+      if (many) snap.ps.forEach(drawSmallBars);
+      else {
+        drawBars(a, true);
+        drawBars(b, false);
+      }
       g.restore();
     },
     overlay(h, snap, { now, selfId }) {
       if (!snap) return;
-      const [a, b] = snap.ps;
-      if (a) h.text(a.n, 10, 3, { size: 5, color: '#f4ead7' });
-      if (b) h.text(b.n, DUEL_W - 10, 3, { size: 5, color: '#f4ead7', align: 'right' });
-      if (a) h.text(ELEMENTS[a.el].name, 10, 32, { size: 4, color: ELEMENT_COLORS[a.el].light });
-      if (b) h.text(ELEMENTS[b.el].name, DUEL_W - 10, 32, { size: 4, color: ELEMENT_COLORS[b.el].light, align: 'right' });
+      if (snap.ps.length > 2) {
+        // Names in the element's colour; knocked out ones greyed.
+        snap.ps.forEach((p, i) => {
+          const { left, x, y } = smallSlot(i);
+          const color = p.st === ST.KO ? '#7d7299' : ELEMENT_COLORS[p.el].light;
+          h.text(p.n, left ? x : x + SMALL_W, y, { size: 4, color, align: left ? 'left' : 'right' });
+        });
+        // ...and over every opponent's head, so you can tell who is who.
+        for (const p of snap.ps) {
+          if (p.id === selfId || p.st === ST.KO) continue;
+          h.text(p.n, p.x, p.y - 27, { size: 3, color: ELEMENT_COLORS[p.el].light, align: 'center', alpha: 0.85 });
+        }
+      } else {
+        const [a, b] = snap.ps;
+        if (a) h.text(a.n, 10, 3, { size: 5, color: '#f4ead7' });
+        if (b) h.text(b.n, DUEL_W - 10, 3, { size: 5, color: '#f4ead7', align: 'right' });
+        if (a) h.text(ELEMENTS[a.el].name, 10, 32, { size: 4, color: ELEMENT_COLORS[a.el].light });
+        if (b) h.text(ELEMENTS[b.el].name, DUEL_W - 10, 32, { size: 4, color: ELEMENT_COLORS[b.el].light, align: 'right' });
+      }
       h.text(String(snap.rt ?? ''), DUEL_W / 2, 6, { size: 10, color: snap.rt <= 10 ? '#ff5d6c' : '#ffe08a', align: 'center' });
       h.text(`Раунд ${snap.rd}`, DUEL_W / 2, 20, { size: 4, color: '#a99fc6', align: 'center' });
 
       const me = snap.ps.find((p) => p.id === selfId);
-      if (me && snap.ph === 'fight') {
+      if (me && snap.ph === 'fight' && me.st !== ST.KO) {
         const M = MOVES[me.el];
         const ready = me.c2 <= 0 && me.chi >= M.a2.chi;
         h.text(ready ? `★ ${M.a2.name}` : `${M.a2.name}…`, DUEL_W / 2, DUEL_H - 9, {
