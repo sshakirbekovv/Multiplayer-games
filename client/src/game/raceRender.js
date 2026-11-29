@@ -5,8 +5,8 @@ import { carSprite, makeCanvas } from './sprites.js';
 import { Particles, Seen } from './particles.js';
 import { play } from './sfx.js';
 
-const VW = RACE_VIEW_W;
 const VH = RACE_VIEW_H;
+const VW_MAX = 560; // widest view for wide phone screens
 
 function strokeMask(track, width) {
   const m = makeCanvas(track.w, track.h);
@@ -225,6 +225,11 @@ export function fmtTime(t) {
 
 export function createRaceRenderer(opts = {}) {
   const sfx = opts.silent ? () => {} : play;
+  // Phones: the menu button sits in the top-left corner, the joystick in the
+  // bottom-left one, and nitro shows on its button.
+  const touch = !!opts.touch;
+  const HX = touch ? 30 : 6;
+  let VW = RACE_VIEW_W;
   const fx = new Particles(500);
   const seen = new Seen();
   let cam = null;
@@ -239,6 +244,11 @@ export function createRaceRenderer(opts = {}) {
   return {
     lw: VW,
     lh: VH,
+    // `w`: how many scene pixels fit across the screen.
+    fit(w) {
+      VW = Math.max(RACE_VIEW_W, Math.min(VW_MAX, Math.ceil(w / 2) * 2));
+      this.lw = VW;
+    },
     draw(g, snap, { now, dt, selfId }) {
       fx.step(dt);
       if (!snap) {
@@ -388,7 +398,7 @@ export function createRaceRenderer(opts = {}) {
       }
 
       // Nitro bar
-      if (me) {
+      if (me && !touch) {
         g.fillStyle = '#120d24';
         g.fillRect(5, VH - 11, 62, 6);
         g.fillStyle = '#2a2350';
@@ -409,13 +419,16 @@ export function createRaceRenderer(opts = {}) {
         h.text(c.n, X, Y - 14, { size: 3.5, color: '#f4ead7', align: 'center', alpha: 0.85 });
       }
       if (me) {
-        h.text(`${me.p}/${snap.cs.length}`, 6, 5, { size: 10, color: '#ffe08a' });
-        h.text('ПОЗИЦИЯ', 6, 18, { size: 3.5, color: '#a99fc6' });
-        h.text(`КРУГ ${Math.max(1, Math.min(me.l, snap.lp))}/${snap.lp}`, 6, 25, { size: 5, color: '#47d1e6' });
-        h.text(fmtTime(me.f != null ? me.f : snap.rt), 6, 34, { size: 4, color: '#f4ead7' });
+        h.text(`${me.p}/${snap.cs.length}`, HX, 5, { size: 10, color: '#ffe08a' });
+        h.text('ПОЗИЦИЯ', HX, 18, { size: 3.5, color: '#a99fc6' });
+        h.text(`КРУГ ${Math.max(1, Math.min(me.l, snap.lp))}/${snap.lp}`, HX, 25, { size: 5, color: '#47d1e6' });
+        h.text(fmtTime(me.f != null ? me.f : snap.rt), HX, 34, { size: 4, color: '#f4ead7' });
         const kmh = Math.round(Math.hypot(me.vx, me.vy) * 1.15);
-        h.text(`${kmh} км/ч`, 6, VH - 21, { size: 5, color: '#f4ead7' });
-        h.text('НИТРО', 70, VH - 11, { size: 3.5, color: '#47d1e6' });
+        if (touch) h.text(`${kmh} км/ч`, HX, 42, { size: 4, color: '#f4ead7' });
+        else {
+          h.text(`${kmh} км/ч`, 6, VH - 21, { size: 5, color: '#f4ead7' });
+          h.text('НИТРО', 70, VH - 11, { size: 3.5, color: '#47d1e6' });
+        }
         // Wrong way warning
         const track = getTrack(snap.tk);
         const tp = track.pts[me.ti] || track.pts[0];
@@ -424,7 +437,7 @@ export function createRaceRenderer(opts = {}) {
           h.text('НЕ ТУДА!', VW / 2, 150, { size: 10, color: '#ff5d6c', align: 'center' });
         }
       } else {
-        h.text('Вы зритель', 6, 5, { size: 5, color: '#a99fc6' });
+        h.text('Вы зритель', HX, 5, { size: 5, color: '#a99fc6' });
       }
       if (banner && now < banner.until) {
         h.text(banner.text, VW / 2, 70, { size: banner.size || 14, color: banner.color, align: 'center' });

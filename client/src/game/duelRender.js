@@ -5,32 +5,39 @@ import { Particles, Seen } from './particles.js';
 import { play } from './sfx.js';
 
 const ELS = ['fire', 'water', 'earth', 'air'];
+// Scenery past the arena walls on each side: wide phone screens show it
+// instead of black bars. The arena itself stays DUEL_W wide.
+export const WING = 64;
+const X0 = -WING;
+const X1 = DUEL_W + WING;
+const TW = DUEL_W + WING * 2;
 
 function buildArena() {
-  const c = makeCanvas(DUEL_W, DUEL_H);
+  const c = makeCanvas(TW, DUEL_H);
   const g = c.getContext('2d');
+  g.translate(WING, 0);
   const R = rng(7);
   // Dusk sky in dithered bands.
   const bands = ['#1d1840', '#271f4e', '#35265c', '#4b2d66', '#663669', '#8a426a', '#b05467', '#d46d5e', '#ee9158', '#f7b465'];
   const bandH = 13;
   for (let i = 0; i < bands.length; i++) {
     g.fillStyle = bands[i];
-    g.fillRect(0, i * bandH, DUEL_W, bandH);
+    g.fillRect(X0, i * bandH, TW, bandH);
     if (i > 0) {
       g.fillStyle = bands[i - 1];
-      for (let x = 0; x < DUEL_W; x++) {
+      for (let x = X0; x < X1; x++) {
         if (x % 2 === 0) g.fillRect(x, i * bandH, 1, 1);
         if (x % 4 === 0) g.fillRect(x + 1, i * bandH + 2, 1, 1);
       }
     }
   }
   g.fillStyle = bands[bands.length - 1];
-  g.fillRect(0, bands.length * bandH, DUEL_W, DUEL_H);
+  g.fillRect(X0, bands.length * bandH, TW, DUEL_H);
   // Stars
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 84; i++) {
     const y = Math.floor(R() * 50);
     g.fillStyle = R() < 0.3 ? '#fff3c4' : '#b9a9e8';
-    g.fillRect(Math.floor(R() * DUEL_W), y, 1, 1);
+    g.fillRect(X0 + Math.floor(R() * TW), y, 1, 1);
   }
   // Striped retro sun
   const sx = 236;
@@ -47,7 +54,7 @@ function buildArena() {
     let h = base;
     let v = 0;
     g.fillStyle = color;
-    for (let x = 0; x < DUEL_W; x++) {
+    for (let x = X0; x < X1; x++) {
       v += (r() - 0.5) * rough;
       v *= 0.92;
       h += v;
@@ -73,9 +80,11 @@ function buildArena() {
   pagoda(44, 140, 1, '#2a1b42');
   pagoda(286, 136, 0.8, '#2a1b42');
   pagoda(150, 128, 0.5, '#3d2858');
+  pagoda(-34, 138, 0.9, '#2a1b42');
+  pagoda(DUEL_W + 30, 140, 1, '#2a1b42');
   // Lanterns floating in the distance
-  for (let i = 0; i < 14; i++) {
-    const x = Math.floor(R() * DUEL_W);
+  for (let i = 0; i < 20; i++) {
+    const x = X0 + Math.floor(R() * TW);
     const y = 40 + Math.floor(R() * 60);
     g.fillStyle = '#ffb35c';
     g.fillRect(x, y, 2, 2);
@@ -84,21 +93,25 @@ function buildArena() {
   }
   // Courtyard floor
   g.fillStyle = '#3a2d4a';
-  g.fillRect(0, FLOOR_Y, DUEL_W, DUEL_H - FLOOR_Y);
+  g.fillRect(X0, FLOOR_Y, TW, DUEL_H - FLOOR_Y);
   g.fillStyle = '#a58fb0';
-  g.fillRect(0, FLOOR_Y, DUEL_W, 1);
+  g.fillRect(X0, FLOOR_Y, TW, 1);
   g.fillStyle = '#6f5b80';
-  g.fillRect(0, FLOOR_Y + 1, DUEL_W, 2);
+  g.fillRect(X0, FLOOR_Y + 1, TW, 2);
   for (let row = 0; row < 3; row++) {
     const y = FLOOR_Y + 3 + row * 6;
     g.fillStyle = '#56456a';
-    g.fillRect(0, y, DUEL_W, 5);
+    g.fillRect(X0, y, TW, 5);
     g.fillStyle = '#2b2138';
-    g.fillRect(0, y + 5, DUEL_W, 1);
-    for (let x = (row % 2) * 8; x < DUEL_W; x += 16) g.fillRect(x, y, 1, 5);
+    g.fillRect(X0, y + 5, TW, 1);
+    for (let x = X0 + (row % 2) * 8; x < X1; x += 16) g.fillRect(x, y, 1, 5);
     g.fillStyle = '#665379';
-    for (let x = (row % 2) * 8 + 1; x < DUEL_W; x += 16) g.fillRect(x, y, 14, 1);
+    for (let x = X0 + (row % 2) * 8 + 1; x < X1; x += 16) g.fillRect(x, y, 14, 1);
   }
+  // Outside the walls: same garden, dimmed so the arena stands out.
+  g.fillStyle = 'rgba(12, 10, 26, 0.42)';
+  g.fillRect(X0, 0, WING, DUEL_H);
+  g.fillRect(DUEL_W, 0, WING, DUEL_H);
   // Side walls
   g.fillStyle = '#2b2138';
   g.fillRect(0, 0, 8, FLOOR_Y);
@@ -504,10 +517,17 @@ export function createDuelRenderer(opts = {}) {
   return {
     lw: DUEL_W,
     lh: DUEL_H,
+    ox: 0, // where arena x = 0 sits in the (possibly wider) frame
+    // `w`: how many scene pixels fit across the screen.
+    fit(w) {
+      this.lw = Math.max(DUEL_W, Math.min(TW, Math.ceil(w / 2) * 2));
+      this.ox = (this.lw - DUEL_W) / 2;
+    },
     draw(g, snap, { now, dt, selfId }) {
       fx.step(dt);
+      const m = this.ox;
       if (!snap) {
-        g.drawImage(bg, 0, 0);
+        g.drawImage(bg, m - WING, 0);
         return;
       }
       if (snap.ph !== lastPhase) {
@@ -532,16 +552,16 @@ export function createDuelRenderer(opts = {}) {
       const sx = shake > 0 ? Math.round((Math.random() - 0.5) * shake) : 0;
       const sy = shake > 0 ? Math.round((Math.random() - 0.5) * shake) : 0;
       g.save();
-      g.translate(sx, sy);
-      g.drawImage(bg, 0, 0);
+      g.translate(m + sx, sy);
+      g.drawImage(bg, -WING, 0);
       // Drifting embers
-      if (Math.random() < 0.15) fx.add(Math.random() * DUEL_W, DUEL_H, (Math.random() - 0.5) * 6, -12 - Math.random() * 10, 4, Math.random() < 0.5 ? '#ffb35c' : '#ff7a6a', 1, 0);
+      if (Math.random() < 0.15) fx.add(Math.random() * this.lw - m, DUEL_H, (Math.random() - 0.5) * 6, -12 - Math.random() * 10, 4, Math.random() < 0.5 ? '#ffb35c' : '#ff7a6a', 1, 0);
       for (const w of snap.wl || []) drawWall(g, w);
       const ul = snap.ul || [];
       if (ul.some((u) => u[1] === 'r')) {
         // Meteor rain: the sky glows red.
         g.fillStyle = 'rgba(255, 70, 30, 0.12)';
-        g.fillRect(0, 0, DUEL_W, FLOOR_Y);
+        g.fillRect(-m, 0, this.lw, FLOOR_Y);
       }
       for (const u of ul) if (u[1] === 'q') drawQuake(g, u[2], now);
       for (const p of snap.ps) drawFighter(g, p, now, p.id === selfId);
@@ -555,9 +575,11 @@ export function createDuelRenderer(opts = {}) {
       if (flash && now < flash.until) {
         g.globalAlpha = ((flash.until - now) / 280) * 0.35;
         g.fillStyle = flash.color;
-        g.fillRect(0, 0, DUEL_W, DUEL_H);
+        g.fillRect(0, 0, this.lw, DUEL_H);
         g.globalAlpha = 1;
       }
+      g.save();
+      g.translate(m, 0);
 
       // Bars (pixel style)
       const [a, b] = snap.ps;
@@ -581,6 +603,7 @@ export function createDuelRenderer(opts = {}) {
       };
       drawBars(a, true);
       drawBars(b, false);
+      g.restore();
     },
     overlay(h, snap, { now, selfId }) {
       if (!snap) return;

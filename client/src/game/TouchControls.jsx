@@ -1,53 +1,116 @@
 // On-screen controls for phones, laid over the sides of the game like in
-// mobile games: a d-pad under the left thumb, an action cluster under the
-// right one. A finger can slide from button to button without lifting.
+// mobile games: a floating joystick under the left thumb (it appears where the
+// thumb lands), round icon buttons under the right one. A finger can slide
+// from button to button without lifting. Buttons show when a move is ready.
 import { useEffect, useRef, useState } from 'react';
 import { BTN } from '@shared/input.js';
+import { MOVES, ULT_MAX } from '@shared/duel.js';
 import { setTouchBits } from './keyboard.js';
+import { ELEMENT_COLORS } from './sprites.js';
 
-// `pos` names a slot in the CSS (see .tb-* in styles.css).
-const LAYOUTS = {
-  duel: {
-    left: [
-      { bit: BTN.UP, label: '▲', pos: 'u', name: 'Прыжок' },
-      { bit: BTN.LEFT, label: '◀', pos: 'l', name: 'Влево' },
-      { bit: BTN.RIGHT, label: '▶', pos: 'r', name: 'Вправо' },
-      { bit: BTN.DOWN, label: '▼', pos: 'd', name: 'Спрыгнуть' },
-    ],
-    right: [
-      { bit: BTN.A1, label: 'Удар', pos: 'main' },
-      { bit: BTN.UP, label: 'Прыжок', pos: 'b' },
-      { bit: BTN.A2, label: 'Супер', pos: 'c' },
-      { bit: BTN.A3, label: 'Щит', pos: 'd2' },
-      { bit: BTN.A4, label: 'Ульта', pos: 'e', ult: true },
-    ],
-  },
-  race: {
-    left: [
-      { bit: BTN.LEFT, label: '◀', pos: 'sl', name: 'Руль влево' },
-      { bit: BTN.RIGHT, label: '▶', pos: 'sr', name: 'Руль вправо' },
-    ],
-    right: [
-      { bit: BTN.UP, label: 'Газ', pos: 'main' },
-      { bit: BTN.DOWN, label: 'Тормоз', pos: 'b' },
-      { bit: BTN.A1, label: 'Нитро', pos: 'c' },
-    ],
-  },
+// ---------- icons (24×24, drawn in currentColor) ----------
+const burst = (() => {
+  const pts = [];
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8 - Math.PI / 2;
+    const r = i % 2 ? 4.4 : 10.5;
+    pts.push(`${(12 + Math.cos(a) * r).toFixed(1)},${(12 + Math.sin(a) * r).toFixed(1)}`);
+  }
+  return pts.join(' ');
+})();
+
+const STROKE = { fill: 'none', stroke: 'currentColor', strokeWidth: 2.6, strokeLinecap: 'round', strokeLinejoin: 'round' };
+const ICONS = {
+  fire: <path d="M12 2c2 4 6.2 6 6.2 11.2a6.2 6.2 0 0 1-12.4 0c0-3 1.6-4.9 3.1-6.1 0 2 .9 3.4 2.3 3.9C10.4 7.7 10.7 4.6 12 2z" />,
+  water: <path d="M12 2.5c3.8 4.9 6.6 8.2 6.6 11.8a6.6 6.6 0 0 1-13.2 0c0-3.6 2.8-6.9 6.6-11.8z" />,
+  earth: <path d="M5 19 3 12.5 7.2 6.3 14 4.8l5.8 4.1 1.2 7.2-4.3 2.9z" />,
+  air: (
+    <g {...STROKE} strokeWidth={2.3}>
+      <path d="M3 8.5h10.5a2.6 2.6 0 1 0-2.6-2.6" />
+      <path d="M3 12.5h15a3 3 0 1 1-3 3" />
+      <path d="M3 16.5h6" />
+    </g>
+  ),
+  orb: (
+    <g>
+      <circle cx="14" cy="12" r="5.5" />
+      <path {...STROKE} strokeWidth={2.2} d="M2.5 9h4M1.5 12h4M2.5 15h4" />
+    </g>
+  ),
+  jump: (
+    <g {...STROKE}>
+      <path d="M6 12.5 12 6.5l6 6" />
+      <path d="M6 18.5l6-6 6 6" />
+    </g>
+  ),
+  super: <path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z" />,
+  shield: <path d="M12 2.3 19.6 5.4v5.8c0 4.9-3.2 8.9-7.6 10.5-4.4-1.6-7.6-5.6-7.6-10.5V5.4z" />,
+  ult: <polygon points={burst} />,
+  gas: <path d="M12 2.5 20.5 12H15v9.5H9V12H3.5z" />,
+  brake: <path d="M12 21.5 3.5 12H9V2.5h6V12h5.5z" />,
+  nitro: <path d="M13.8 1.8 4.5 13.6h6.3L9.4 22.2l10.1-12h-6.4z" />,
 };
 
-// Which button is under the finger. Buttons ignore pointer events (the
-// cluster tracks fingers so they can slide), so hit-test by their boxes;
-// a few pixels of slack make the small buttons easier to hit.
+function Icon({ name }) {
+  return (
+    <svg className="tb-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      {ICONS[name] || ICONS.orb}
+    </svg>
+  );
+}
+
+// Charge ring around a button (0..1).
+function Ring({ frac }) {
+  return (
+    <svg className="tb-ring" viewBox="0 0 100 100" aria-hidden="true">
+      <circle className="tb-ring-bg" cx="50" cy="50" r="46" />
+      <circle className="tb-ring-fg" cx="50" cy="50" r="46" pathLength="100" strokeDasharray={`${Math.max(0, Math.min(1, frac)) * 100} 100`} />
+    </svg>
+  );
+}
+
+// `pos` names a slot in the CSS (see .tb-* in styles.css).
+const BUTTONS = {
+  duel: [
+    { key: 'atk', bit: BTN.A1, icon: 'attack', pos: 'main', name: 'Удар' },
+    { key: 'jump', bit: BTN.UP, icon: 'jump', pos: 'b', name: 'Прыжок' },
+    { key: 'shield', bit: BTN.A3, icon: 'shield', pos: 'c', name: 'Щит' },
+    { key: 'super', bit: BTN.A2, icon: 'super', pos: 'd', name: 'Супер', ring: 'sup' },
+    { key: 'ult', bit: BTN.A4, icon: 'ult', pos: 'e', name: 'Ульта', ring: 'ult' },
+  ],
+  race: [
+    { key: 'gas', bit: BTN.UP, icon: 'gas', pos: 'main', name: 'Газ' },
+    { key: 'brake', bit: BTN.DOWN, icon: 'brake', pos: 'b', name: 'Тормоз' },
+    { key: 'nitro', bit: BTN.A1, icon: 'nitro', pos: 'd', name: 'Нитро', ring: 'nitro' },
+  ],
+};
+
+// Joystick deflection (-1..1 each axis, y down) to buttons.
+function stickBits(game, x, y) {
+  let b = 0;
+  if (game === 'race') {
+    if (x < -0.22) b |= BTN.LEFT;
+    if (x > 0.22) b |= BTN.RIGHT;
+    return b;
+  }
+  if (x < -0.3) b |= BTN.LEFT;
+  if (x > 0.3) b |= BTN.RIGHT;
+  // Up / down only when pushed clearly that way, so running never jumps.
+  if (y < -0.5 && -y > Math.abs(x) * 0.75) b |= BTN.UP;
+  if (y > 0.5 && y > Math.abs(x) * 0.75) b |= BTN.DOWN;
+  return b;
+}
+
+// Which button is under the finger: the nearest one whose circle (a bit
+// enlarged, so small misses still count) contains the point.
 function buttonAt(root, x, y) {
   if (!root) return null;
   let best = null;
   let bestD = Infinity;
   for (const el of root.querySelectorAll('[data-tk]')) {
     const r = el.getBoundingClientRect();
-    const pad = 6;
-    if (x < r.left - pad || x > r.right + pad || y < r.top - pad || y > r.bottom + pad) continue;
     const d = Math.hypot(x - (r.left + r.right) / 2, y - (r.top + r.bottom) / 2);
-    if (d < bestD) {
+    if (d <= (r.width / 2) * 1.3 && d < bestD) {
       bestD = d;
       best = el.dataset.tk;
     }
@@ -55,81 +118,213 @@ function buttonAt(root, x, y) {
   return best;
 }
 
-export default function TouchControls({ game }) {
-  const L = LAYOUTS[game] || LAYOUTS.duel;
-  const all = useRef(new Map()); // key -> bit
-  const active = useRef(new Map()); // pointerId -> key
-  const [down, setDown] = useState(() => new Set());
-  const root = useRef(null);
+// What the buttons should show for the local player, from the last snapshot.
+function readStatus(game, snap, selfId) {
+  if (!snap) return null;
+  if (game === 'race') {
+    const me = snap.cs && snap.cs.find((c) => c.id === selfId);
+    return me ? { nitro: Math.round(me.ni / 5) / 20 } : null;
+  }
+  const me = snap.ps && snap.ps.find((p) => p.id === selfId);
+  if (!me) return null;
+  const M = MOVES[me.el];
+  const cd = me.c2 > 0 ? 1 - me.c2 / M.a2.cd : 1;
+  const sup = Math.min(cd, me.chi / M.a2.chi, 1);
+  return {
+    el: me.el,
+    atk: me.chi >= M.a1.chi,
+    shield: me.chi > 3,
+    sup: Math.round(sup * 20) / 20,
+    ult: Math.round(((me.u || 0) / ULT_MAX) * 20) / 20,
+  };
+}
 
-  all.current = new Map([...L.left.map((b) => [`l-${b.pos}`, b.bit]), ...L.right.map((b) => [`r-${b.pos}`, b.bit])]);
+const buzz = (ms = 8) => {
+  if (navigator.vibrate) navigator.vibrate(ms);
+};
+
+export default function TouchControls({ game, snapRef, selfId }) {
+  const buttons = BUTTONS[game] || BUTTONS.duel;
+  const bitOf = useRef(new Map());
+  bitOf.current = new Map(buttons.map((b) => [b.key, b.bit]));
+  const pressed = useRef(new Map()); // pointerId -> button key (right side)
+  const stick = useRef({ id: null, cx: 0, cy: 0, x: 0, y: 0, r: 40 });
+  const [down, setDown] = useState(() => new Set());
+  const [status, setStatus] = useState(null);
+  const right = useRef(null);
+  const zone = useRef(null);
+  const base = useRef(null);
+  const knob = useRef(null);
 
   useEffect(() => () => setTouchBits(0), []);
 
+  // Cooldown / charge display, a few times a second is plenty.
+  useEffect(() => {
+    if (!snapRef) return undefined;
+    let prev = '';
+    let wasReady = false;
+    const t = setInterval(() => {
+      const st = readStatus(game, snapRef.current, selfId);
+      const key = JSON.stringify(st);
+      if (key === prev) return;
+      prev = key;
+      setStatus(st);
+      const ready = !!st && st.ult >= 1;
+      if (ready && !wasReady) buzz([18, 60, 18]);
+      wasReady = ready;
+    }, 120);
+    return () => clearInterval(t);
+  }, [game, snapRef, selfId]);
+
   const sync = () => {
-    let bits = 0;
+    const s = stick.current;
+    let bits = s.id != null ? stickBits(game, s.x, s.y) : 0;
     const keys = new Set();
-    for (const k of active.current.values()) {
+    for (const k of pressed.current.values()) {
       if (!k) continue;
       keys.add(k);
-      bits |= all.current.get(k) || 0;
+      bits |= bitOf.current.get(k) || 0;
     }
     setTouchBits(bits);
-    setDown(keys);
-  };
-  const buzz = () => {
-    if (navigator.vibrate) navigator.vibrate(8);
+    setDown((old) => (old.size === keys.size && [...keys].every((k) => old.has(k)) ? old : keys));
   };
 
-  const pad = {
+  const capture = (e) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId); // keep getting moves while sliding
+    } catch {
+      /* pointer already gone */
+    }
+  };
+
+  // ---------- joystick ----------
+  const drawStick = () => {
+    const s = stick.current;
+    const b = base.current;
+    const k = knob.current;
+    if (!b || !k) return;
+    if (s.id == null) {
+      b.classList.remove('active');
+      b.style.left = '';
+      b.style.top = '';
+      k.style.transform = '';
+      return;
+    }
+    b.classList.add('active');
+    b.style.left = `${s.cx}px`;
+    b.style.top = `${s.cy}px`;
+    k.style.transform = `translate(${s.x * s.r}px, ${s.y * s.r}px)`;
+  };
+  const moveStick = (e) => {
+    const s = stick.current;
+    const z = zone.current.getBoundingClientRect();
+    let dx = e.clientX - z.left - s.cx;
+    let dy = e.clientY - z.top - s.cy;
+    const d = Math.hypot(dx, dy);
+    if (d > s.r) {
+      // Past the edge the base follows the thumb, so turning back is quick.
+      const pull = (d - s.r) / d;
+      s.cx += dx * pull;
+      s.cy += dy * pull;
+      dx -= dx * pull;
+      dy -= dy * pull;
+    }
+    s.x = dx / s.r;
+    s.y = dy / s.r;
+  };
+  const stickEvents = {
     onPointerDown: (e) => {
-      const k = buttonAt(root.current, e.clientX, e.clientY);
-      if (!k) return;
+      const s = stick.current;
+      if (s.id != null) return;
       e.preventDefault();
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId); // keep getting moves while sliding
-      } catch {
-        /* pointer already gone */
-      }
-      active.current.set(e.pointerId, k);
-      buzz();
+      capture(e);
+      const z = zone.current.getBoundingClientRect();
+      s.id = e.pointerId;
+      s.r = (base.current ? base.current.offsetWidth : 100) * 0.4;
+      s.cx = e.clientX - z.left;
+      s.cy = e.clientY - z.top;
+      s.x = 0;
+      s.y = 0;
+      drawStick();
       sync();
     },
     onPointerMove: (e) => {
-      if (!active.current.has(e.pointerId)) return;
-      const k = buttonAt(root.current, e.clientX, e.clientY);
-      if (k === active.current.get(e.pointerId)) return;
-      active.current.set(e.pointerId, k);
-      if (k) buzz();
-      sync();
+      if (e.pointerId !== stick.current.id) return;
+      const before = stickBits(game, stick.current.x, stick.current.y);
+      moveStick(e);
+      drawStick();
+      if (stickBits(game, stick.current.x, stick.current.y) !== before) sync();
     },
     onPointerUp: (e) => {
-      if (!active.current.delete(e.pointerId)) return;
-      sync();
-    },
-    onPointerCancel: (e) => {
-      if (!active.current.delete(e.pointerId)) return;
+      if (e.pointerId !== stick.current.id) return;
+      stick.current.id = null;
+      drawStick();
       sync();
     },
     onContextMenu: (e) => e.preventDefault(),
   };
+  stickEvents.onPointerCancel = stickEvents.onPointerUp;
 
-  const btn = (side) => (b) => {
-    const k = `${side}-${b.pos}`;
+  // ---------- buttons ----------
+  const btnEvents = {
+    onPointerDown: (e) => {
+      const k = buttonAt(right.current, e.clientX, e.clientY);
+      if (!k) return;
+      e.preventDefault();
+      capture(e);
+      pressed.current.set(e.pointerId, k);
+      buzz();
+      sync();
+    },
+    onPointerMove: (e) => {
+      if (!pressed.current.has(e.pointerId)) return;
+      const k = buttonAt(right.current, e.clientX, e.clientY);
+      if (k === pressed.current.get(e.pointerId)) return;
+      pressed.current.set(e.pointerId, k);
+      if (k) buzz();
+      sync();
+    },
+    onPointerUp: (e) => {
+      if (!pressed.current.delete(e.pointerId)) return;
+      sync();
+    },
+    onContextMenu: (e) => e.preventDefault(),
+  };
+  btnEvents.onPointerCancel = btnEvents.onPointerUp;
+
+  const st = status || {};
+  const btn = (b) => {
+    const cls = ['touch-btn', `tb-${b.pos}`, `tb-${b.key}`];
+    if (down.has(b.key)) cls.push('on');
+    let frac = null;
+    let style;
+    if (b.key === 'atk') {
+      if (status && !st.atk) cls.push('dim');
+      if (st.el) style = { '--tint': ELEMENT_COLORS[st.el].main };
+    }
+    if (b.key === 'shield' && status && !st.shield) cls.push('dim');
+    if (b.ring && status) {
+      frac = st[b.ring] ?? 0;
+      if (frac >= 1) cls.push('ready');
+      else if (b.ring !== 'nitro') cls.push('charging');
+    }
     return (
-      <span key={k} data-tk={k} className={`touch-btn tb-${b.pos}${b.ult ? ' tb-ult' : ''}${down.has(k) ? ' on' : ''}`} aria-label={b.name || b.label}>
-        {b.label}
+      <span key={b.key} data-tk={b.key} className={cls.join(' ')} style={style} aria-label={b.name}>
+        <Icon name={b.icon === 'attack' ? st.el || 'orb' : b.icon} />
+        {frac != null && <Ring frac={frac} />}
       </span>
     );
   };
 
   return (
-    <div ref={root} className={`touch touch-${game}`} aria-hidden="true">
-      <div className="touch-cluster touch-left" {...pad}>
-        {L.left.map(btn('l'))}
+    <div className={`touch touch-${game}`} aria-hidden="true">
+      <div ref={zone} className="touch-stick-zone" {...stickEvents}>
+        <div ref={base} className="stick-base">
+          <div ref={knob} className="stick-knob" />
+        </div>
       </div>
-      <div className="touch-cluster touch-right" {...pad}>
-        {L.right.map(btn('r'))}
+      <div ref={right} className="touch-cluster touch-right" {...btnEvents}>
+        {buttons.map(btn)}
       </div>
     </div>
   );

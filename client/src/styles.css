@@ -739,130 +739,193 @@ b {
   inset: 0;
   pointer-events: none;
 }
-.touch-cluster {
+/* Left thumb: the joystick jumps to wherever the thumb lands in this zone. */
+.touch-stick-zone {
   position: absolute;
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  bottom: 0;
+  width: 46%;
+  height: 74%;
   pointer-events: auto;
   touch-action: none;
 }
-.touch-left {
-  left: calc(14px + env(safe-area-inset-left, 0px));
-  width: calc(150 * var(--u));
-  height: calc(146 * var(--u));
+.stick-base {
+  position: absolute;
+  left: calc(20px + env(safe-area-inset-left, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: calc(128 * var(--u));
+  height: calc(128 * var(--u));
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(20, 16, 42, 0.16) 0 52%, rgba(20, 16, 42, 0.34) 53%);
+  border: 2px solid rgba(255, 255, 255, 0.26);
+  opacity: 0.75;
+  pointer-events: none;
+  transition: opacity 120ms;
 }
-.touch-right {
-  right: calc(14px + env(safe-area-inset-right, 0px));
-  width: calc(184 * var(--u));
-  height: calc(138 * var(--u));
+.stick-base.active {
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  opacity: 1;
+  transition: none;
 }
-.touch-race .touch-left {
-  height: calc(66 * var(--u));
+.stick-knob {
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: rgba(244, 234, 215, 0.4);
+  border: 2px solid rgba(255, 255, 255, 0.62);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+}
+.stick-base.active .stick-knob {
+  background: rgba(255, 224, 138, 0.55);
+}
+/* Right thumb: round icon buttons in an arc around the big main one. */
+.touch-cluster {
+  position: absolute;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  pointer-events: auto;
+  touch-action: none;
+}
+.touch-duel .touch-right {
+  width: calc(212 * var(--u));
+  height: calc(178 * var(--u));
 }
 .touch-race .touch-right {
-  width: calc(138 * var(--u));
+  width: calc(188 * var(--u));
+  height: calc(188 * var(--u));
 }
 .touch-btn {
   position: absolute;
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  font-family: var(--font-body);
-  font-weight: 600;
-  font-size: calc(13 * var(--u));
-  color: rgba(244, 234, 215, 0.92);
-  text-shadow: 0 1px 0 #0c0a1a;
-  background: rgba(20, 16, 42, 0.38);
-  border: 2px solid rgba(255, 255, 255, 0.3);
+  color: rgba(244, 234, 215, 0.95);
+  background: rgba(20, 16, 42, 0.36);
+  border: 2px solid rgba(255, 255, 255, 0.32);
   border-radius: 50%;
   box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25);
   pointer-events: none; /* the cluster handles touches, so a thumb can slide */
-  transition: transform 60ms, background-color 60ms;
+  transition: transform 60ms, background-color 60ms, opacity 150ms;
 }
-.touch-btn.on {
+.tb-icon {
+  width: 48%;
+  height: 48%;
+  filter: drop-shadow(0 1px 0 #0c0a1a);
+  transition: opacity 150ms;
+}
+.touch .touch-btn.on {
   background: rgba(255, 224, 138, 0.42);
-  border-color: rgba(255, 240, 200, 0.75);
-  transform: scale(0.92);
+  border-color: rgba(255, 240, 200, 0.8);
+  transform: scale(0.9);
 }
-/* D-pad (left thumb) */
-.touch-left .touch-btn {
-  border-radius: 14px;
-  font-size: calc(18 * var(--u));
+.touch-btn.dim {
+  opacity: 0.45;
 }
-.tb-l,
-.tb-r {
-  bottom: calc(44 * var(--u));
-  width: calc(66 * var(--u));
-  height: calc(58 * var(--u));
+.touch-btn.charging .tb-icon {
+  opacity: 0.45;
 }
-.tb-l {
-  left: 0;
+/* Charge ring: super cooldown, ultimate meter, nitro */
+.tb-ring {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: calc(100% + 12px);
+  height: calc(100% + 12px);
+  transform: rotate(-90deg);
+  pointer-events: none;
 }
-.tb-r {
-  left: calc(76 * var(--u));
+.tb-ring circle {
+  fill: none;
+  stroke-width: 6;
 }
-.tb-u,
-.tb-d {
-  left: calc(46 * var(--u));
-  width: calc(58 * var(--u));
-  height: calc(40 * var(--u));
+.tb-ring-bg {
+  stroke: rgba(12, 10, 26, 0.45);
 }
-.tb-u {
-  bottom: calc(106 * var(--u));
+.tb-ring-fg {
+  stroke: #ffd25e;
+  stroke-linecap: round;
+  transition: stroke-dasharray 120ms linear;
 }
-.tb-d {
-  bottom: 0;
+.tb-super .tb-ring-fg {
+  stroke: #f4ead7;
 }
-.tb-sl,
-.tb-sr {
-  bottom: 0;
-  width: calc(70 * var(--u));
-  height: calc(66 * var(--u));
+.tb-nitro .tb-ring-fg {
+  stroke: #47d1e6;
 }
-.tb-sl {
-  left: 0;
+.tb-ult.ready {
+  color: #fff3c4;
+  background: rgba(255, 178, 60, 0.45);
+  border-color: #ffe08a;
+  animation: tb-glow 0.9s ease-in-out infinite;
 }
-.tb-sr {
-  left: calc(80 * var(--u));
+.tb-super.ready {
+  border-color: rgba(255, 255, 255, 0.75);
 }
-/* Action cluster (right thumb): big main button in the corner, the rest in an arc */
+@keyframes tb-glow {
+  50% {
+    box-shadow: 0 0 0 5px rgba(255, 210, 94, 0.35), inset 0 -3px 0 rgba(0, 0, 0, 0.25);
+  }
+}
+/* Duel slots, measured from the cluster's bottom-right corner */
 .tb-main {
   right: 0;
   bottom: 0;
-  width: calc(68 * var(--u));
-  height: calc(68 * var(--u));
-  font-size: calc(14 * var(--u));
-  background: rgba(255, 122, 47, 0.3);
+  width: calc(84 * var(--u));
+  height: calc(84 * var(--u));
 }
-.touch-race .tb-main {
-  background: rgba(63, 155, 255, 0.3);
+.tb-atk {
+  background: rgba(255, 122, 47, 0.32);
+  background: color-mix(in srgb, var(--tint, #ff7a2f) 34%, transparent);
+  border-color: rgba(255, 255, 255, 0.42);
 }
 .tb-b {
-  right: calc(80 * var(--u));
-  bottom: 0;
-  width: calc(54 * var(--u));
-  height: calc(54 * var(--u));
+  right: calc(109 * var(--u));
+  bottom: calc(3 * var(--u));
+  width: calc(62 * var(--u));
+  height: calc(62 * var(--u));
 }
 .tb-c {
-  right: calc(7 * var(--u));
-  bottom: calc(80 * var(--u));
+  right: calc(83 * var(--u));
+  bottom: calc(83 * var(--u));
   width: calc(54 * var(--u));
   height: calc(54 * var(--u));
 }
-.tb-d2 {
-  right: calc(72 * var(--u));
-  bottom: calc(66 * var(--u));
-  width: calc(48 * var(--u));
-  height: calc(48 * var(--u));
+.tb-d {
+  right: calc(5 * var(--u));
+  bottom: calc(109 * var(--u));
+  width: calc(62 * var(--u));
+  height: calc(62 * var(--u));
 }
 .tb-e {
-  right: calc(134 * var(--u));
-  bottom: calc(52 * var(--u));
-  width: calc(48 * var(--u));
-  height: calc(48 * var(--u));
+  right: calc(150 * var(--u));
+  bottom: calc(86 * var(--u));
+  width: calc(60 * var(--u));
+  height: calc(60 * var(--u));
 }
-.tb-ult {
-  color: #ffe9a8;
-  border-color: rgba(255, 210, 94, 0.55);
+/* Race: gas in the corner, brake to its left, nitro above */
+.touch-race .tb-main {
+  width: calc(92 * var(--u));
+  height: calc(92 * var(--u));
+  background: rgba(107, 227, 143, 0.28);
+}
+.touch-race .tb-b {
+  right: calc(117 * var(--u));
+  bottom: calc(5 * var(--u));
+  width: calc(66 * var(--u));
+  height: calc(66 * var(--u));
+  background: rgba(255, 93, 108, 0.24);
+}
+.touch-race .tb-d {
+  right: calc(7 * var(--u));
+  bottom: calc(117 * var(--u));
+  width: calc(66 * var(--u));
+  height: calc(66 * var(--u));
+  background: rgba(71, 209, 230, 0.24);
 }
 /* Small round menu button in the top corner */
 .menu-btn {

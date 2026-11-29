@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import GameCanvas from '../game/GameCanvas.jsx';
 import TouchControls from '../game/TouchControls.jsx';
 import { ELEMENTS } from '@shared/duel.js';
@@ -177,12 +177,13 @@ function MobileMenu({ conn, onLeave, onClose }) {
 export default function GameScreen({ conn, onLeave }) {
   const coarse = useCoarse();
   const [menu, setMenu] = useState(false);
+  const snapRef = useRef(null); // last drawn snapshot, for the touch buttons
   useAutoFullscreen(coarse);
   const L = conn.lobby;
   const playing = L.phase === 'playing';
   return (
     <div className={`screen game game-${L.game}${coarse ? ' touch-mode' : ''}${playing ? ' playing' : ''}`}>
-      <GameCanvas conn={conn} game={L.game} />
+      <GameCanvas conn={conn} game={L.game} snapRef={snapRef} touch={coarse} />
       {!coarse && (
         <div className="game-bar">
           <button type="button" className="btn btn-ghost btn-small" onClick={onLeave}>
@@ -199,7 +200,7 @@ export default function GameScreen({ conn, onLeave }) {
             <span aria-hidden="true" />
           </button>
           <FullscreenPrompt />
-          {playing && <TouchControls game={L.game} />}
+          {playing && <TouchControls game={L.game} snapRef={snapRef} selfId={conn.selfId} />}
           {menu && <MobileMenu conn={conn} onLeave={onLeave} onClose={() => setMenu(false)} />}
         </>
       )}
