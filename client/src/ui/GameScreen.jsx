@@ -6,18 +6,58 @@ import { CAR_COLORS } from '@shared/race.js';
 import { TRACK_NAMES } from '@shared/tracks.js';
 import { fmtTime } from '../game/raceRender.js';
 import { FighterImg, CarImg, MuteButton } from './bits.jsx';
-import { useAutoFullscreen, canFullscreen, enterFullscreen, exitFullscreen, isFullscreen, isIOS, isStandalone, isTouchDevice, onFullscreenChange } from '../game/fullscreen.js';
+import { useAutoFullscreen, useScreenState, canFullscreen, enterFullscreen, exitFullscreen, isFullscreen, isIOS, isStandalone, isTouchDevice, onFullscreenChange, TOUCH_QUERY } from '../game/fullscreen.js';
 
 function useCoarse() {
-  const q = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
-  const [v, setV] = useState(q ? q.matches : false);
+  const q = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(TOUCH_QUERY) : null;
+  const [v, setV] = useState(isTouchDevice());
   useEffect(() => {
     if (!q) return undefined;
-    const f = () => setV(q.matches);
+    const f = () => setV(isTouchDevice());
     q.addEventListener?.('change', f);
     return () => q.removeEventListener?.('change', f);
   }, []);
   return v;
+}
+
+// Phones: a clear button whenever the game is not fullscreen yet (a tap on
+// it always counts as a gesture), or the iPhone home-screen tip once.
+function FullscreenPrompt() {
+  const { fullscreen, landscape } = useScreenState();
+  const [tipClosed, setTipClosed] = useState(() => {
+    try {
+      return localStorage.getItem('pa-ios-tip') === '1';
+    } catch {
+      return false;
+    }
+  });
+  if (fullscreen || isStandalone()) return null;
+  if (canFullscreen()) {
+    return (
+      <button type="button" className="fs-prompt" onClick={() => enterFullscreen()}>
+        {landscape ? '⛶ На весь экран' : '↻ Поверни телефон или нажми — на весь экран'}
+      </button>
+    );
+  }
+  if (isIOS() && !tipClosed) {
+    const close = () => {
+      setTipClosed(true);
+      try {
+        localStorage.setItem('pa-ios-tip', '1');
+      } catch {
+        /* ignore */
+      }
+    };
+    return (
+      <div className="fs-prompt fs-tip" role="note">
+        <span>На iPhone на весь экран: «Поделиться» → «На экран Домой», потом открой игру с иконки.</span>
+        <button type="button" className="fs-tip-close" aria-label="Закрыть подсказку" onClick={close}>
+          ✕
+        </button>
+      </div>
+    );
+  }
+  return landscape ? null : <p className="fs-prompt fs-tip">↻ Поверни телефон горизонтально</p>;
 }
 
 function Results({ conn }) {
@@ -158,7 +198,7 @@ export default function GameScreen({ conn, onLeave }) {
           <button type="button" className="menu-btn" aria-label="Меню" onClick={() => setMenu(true)}>
             <span aria-hidden="true" />
           </button>
-          <p className="rotate-hint">↻ Поверни телефон горизонтально — игра развернётся на весь экран</p>
+          <FullscreenPrompt />
           {playing && <TouchControls game={L.game} />}
           {menu && <MobileMenu conn={conn} onLeave={onLeave} onClose={() => setMenu(false)} />}
         </>

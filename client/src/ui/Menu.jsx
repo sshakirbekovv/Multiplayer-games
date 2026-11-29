@@ -67,7 +67,7 @@ export default function Menu({ name, setName, onStart, online, notice, watchRoom
               <button type="button" className="btn" onClick={() => onStart({ kind: 'local', game: 'duel', bots: 1 })}>
                 Против бота
               </button>
-              <button type="button" className="btn" onClick={() => onStart({ kind: 'local', game: 'duel', hotseat: true, bots: 0 })}>
+              <button type="button" className="btn hotseat-btn" onClick={() => onStart({ kind: 'local', game: 'duel', hotseat: true, bots: 0 })}>
                 Вдвоём за одной клавиатурой
               </button>
             </div>

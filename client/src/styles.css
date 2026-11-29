@@ -926,29 +926,60 @@ b {
   z-index: 4;
 }
 
-.rotate-hint {
-  display: none;
+/* "На весь экран" button / iPhone tip at the top of the game */
+.fs-prompt {
+  position: absolute;
+  left: 50%;
+  top: calc(52px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  max-width: calc(100% - 120px);
+  width: max-content;
+  margin: 0;
+  padding: 8px 14px;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--ink);
+  background: rgba(20, 16, 42, 0.82);
+  border: 2px solid var(--gold);
+  box-shadow: 3px 3px 0 #0c0a1a;
+  z-index: 3;
+  touch-action: manipulation;
+}
+button.fs-prompt {
+  cursor: pointer;
+  animation: fs-pulse 1.6s ease-in-out infinite;
+}
+@keyframes fs-pulse {
+  50% {
+    border-color: rgba(255, 224, 138, 0.45);
+  }
+}
+.fs-tip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-color: var(--line);
+  font-weight: 500;
+}
+.fs-tip-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 2px solid var(--line);
 }
 @media (orientation: portrait) {
   /* Portrait still works: the game sits on top, the controls below it. */
   .touch-mode .game-canvas {
     height: 62%;
   }
-  .touch-mode .rotate-hint {
-    display: block;
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    width: max-content;
-    max-width: calc(100% - 120px);
+  .fs-prompt {
     top: calc(10px + env(safe-area-inset-top, 0px));
-    margin: 0;
-    padding: 8px 12px;
-    text-align: center;
-    color: var(--ink);
-    background: rgba(20, 16, 42, 0.8);
-    border: 2px solid var(--line);
-    font-size: var(--step--1);
   }
 }
 
@@ -964,6 +995,102 @@ b {
   .who .field {
     width: 100%;
     flex: 1 1 10rem;
+  }
+}
+/* ---------- phones: compact main menu ---------- */
+@media (pointer: coarse) {
+  .screen.menu {
+    padding-block: calc(10px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-bottom, 0px));
+    gap: 12px;
+  }
+  .masthead {
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .logo {
+    font-size: 1.05rem;
+    text-shadow: 2px 2px 0 var(--ember-deep), 4px 4px 0 #0c0a1a;
+  }
+  .logo span {
+    text-shadow: 2px 2px 0 var(--tide-deep), 4px 4px 0 #0c0a1a;
+  }
+  .tagline,
+  .help,
+  .hotseat-btn,
+  .badge {
+    display: none;
+  }
+  .who {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .who .label {
+    font-size: 0.5rem;
+    white-space: nowrap;
+  }
+  .who .field {
+    width: 9.5rem;
+    padding-block: 6px;
+  }
+  .who .btn {
+    padding: 7px 8px;
+    white-space: nowrap;
+  }
+  .games {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  /* Each game as one row: small live preview + title + buttons. */
+  .game-card {
+    flex-direction: row;
+    box-shadow: 4px 4px 0 #0c0a1a;
+  }
+  .preview-wrap {
+    flex: 0 0 42%;
+    align-self: center;
+  }
+  .card-body {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .card-body h2 {
+    font-size: 0.625rem;
+  }
+  .card-body p {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+  .actions {
+    gap: 6px;
+    padding-top: 0;
+  }
+  .actions .btn {
+    font-size: 0.5625rem;
+    padding: 8px 9px;
+  }
+  .online {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .join,
+  .rooms {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .games {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .online {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+  .card-body p {
+    -webkit-line-clamp: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -74,7 +74,11 @@ for (const track of ['sunset', 'serpent']) {
   }
   assert.equal(r.phase, 'results', `race on ${track} did not finish`);
   const finished = r.results.rows.filter((x) => x.time != null).length;
-  assert.ok(finished >= 6, `only ${finished} cars finished on ${track}`);
+  assert.ok(finished >= 1, `nobody finished on ${track}`);
+  // The race ends 3 s after the (bot-driven) human finishes, so slower bots may
+  // not cross the line; they must still be on their last lap, not stuck.
+  const stuck = r.sim.cars.filter((c) => c.fin == null && c.lap < 2);
+  assert.equal(stuck.length, 0, `${stuck.length} cars stuck on ${track}`);
   assert.ok(big < 3900, `presence payload too big: ${big}`);
   console.log(`race ${track}: ${finished}/8 finished, winner ${r.results.rows[0].name} ${r.results.rows[0].time}s, max payload ${big}B`);
 }
@@ -96,6 +100,7 @@ const duelAt = (elA, elB, ax, bx) => {
   const s = createDuel([{ id: 'a', choice: elA }, { id: 'b', choice: elB }]);
   s.phase = 'fight';
   s.timer = 99;
+  s.seed = 12345; // meteor jitter is random; keep the check reproducible
   Object.assign(s.players[0], { x: ax });
   Object.assign(s.players[1], { x: bx });
   return s;

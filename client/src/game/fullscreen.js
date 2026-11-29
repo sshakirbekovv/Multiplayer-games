@@ -6,12 +6,37 @@
 // landscape. iPhone Safari has no fullscreen for pages at all: there the game
 // fills the viewport, and the menu suggests "Add to Home Screen" (the page
 // then opens without browser bars thanks to apple-mobile-web-app-capable).
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 const doc = typeof document !== 'undefined' ? document : null;
 
+// Phones and tablets. Some Android phones report a "fine" pointer, so a
+// touch screen without hover counts too.
+export const TOUCH_QUERY = '(pointer: coarse), (hover: none) and (any-pointer: coarse)';
 export function isTouchDevice() {
-  return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia(TOUCH_QUERY).matches || (window.matchMedia('(hover: none)').matches && navigator.maxTouchPoints > 0);
+}
+
+// Live fullscreen / orientation state for the UI.
+export function useScreenState() {
+  const get = () => ({
+    fullscreen: isFullscreen(),
+    landscape: typeof window !== 'undefined' && window.innerWidth > window.innerHeight,
+  });
+  const [st, setSt] = useState(get);
+  useEffect(() => {
+    const upd = () => setSt(get());
+    const off = onFullscreenChange(upd);
+    window.addEventListener('resize', upd);
+    window.addEventListener('orientationchange', upd);
+    return () => {
+      off();
+      window.removeEventListener('resize', upd);
+      window.removeEventListener('orientationchange', upd);
+    };
+  }, []);
+  return st;
 }
 
 export function canFullscreen() {

@@ -85,6 +85,7 @@ export const WAVE_H = 34;
 const WAVE_SPEED = 165;
 export const QUAKE_DELAY = 0.42; // crack warning before the spikes come out
 export const TORNADO_TOP = 40;
+const RAIN_PATTERN = [-6, 18, -22, 4, 26, -14, 10];
 
 // Who wins when two projectiles collide.
 const BEATS = { water: 'fire', fire: 'air', air: 'earth', earth: 'water' };
@@ -446,11 +447,13 @@ function stepUlts(s, dt) {
       continue;
     }
     if (u.k === 'rain') {
-      // 7 meteors, each aimed near where the opponent is heading.
+      // 7 meteors in a spread pattern around where the opponent is heading:
+      // standing still costs you most of them, running dodges some.
       while (u.n < 7 && u.t >= 0.3 + u.n * 0.2) {
+        const off = RAIN_PATTERN[u.n];
         u.n++;
         const dir = foe.x >= owner.x ? 1 : -1;
-        const tx = clamp(foe.x + foe.vx * 0.4 + (rand(s) - 0.5) * 60, ARENA_L + 8, ARENA_R - 8);
+        const tx = clamp(foe.x + foe.vx * 0.4 + off + (rand(s) - 0.5) * 8, ARENA_L + 8, ARENA_R - 8);
         const vy = 260;
         const fall = (FLOOR_Y + 12) / vy;
         // Explodes at the opponent's level: it smashes through platforms above them.
