@@ -1,6 +1,7 @@
 // On-screen controls for phones, laid over the sides of the game like in
-// mobile games. Left thumb: arrow d-pad in the duel, a floating joystick in
-// the race (it appears where the thumb lands). Right thumb: round icon
+// mobile fighting games. Left thumb: in the fights a fixed round pad with
+// arrows (8 directions, so up-right jumps on the run); in the race a floating
+// joystick that appears where the thumb lands. Right thumb: round icon
 // buttons that show when a move is ready. A finger can slide from button to
 // button without lifting.
 import { useEffect, useRef, useState } from 'react';
@@ -90,22 +91,16 @@ function Ring({ frac }) {
   );
 }
 
-// Duel d-pad under the left thumb (slots .dp-* in styles.css).
-const DPAD = [
-  { key: 'up', bit: BTN.UP, icon: 'up', pos: 'u', name: 'Прыжок' },
-  { key: 'left', bit: BTN.LEFT, icon: 'left', pos: 'l', name: 'Влево' },
-  { key: 'right', bit: BTN.RIGHT, icon: 'right', pos: 'r', name: 'Вправо' },
-  { key: 'down', bit: BTN.DOWN, icon: 'down', pos: 'd', name: 'Спрыгнуть' },
-];
-
 // Right-thumb buttons; `pos` names a slot in the CSS (see .tb-* in styles.css).
+// Fighting games: two big buttons at the bottom (attack, super), jump and
+// block above them, the ultimate on its own and filling up as it charges.
 const BUTTONS = {
-  duel: [
-    { key: 'atk', bit: BTN.A1, icon: 'attack', pos: 'main', name: 'Удар' },
-    { key: 'jump', bit: BTN.UP, icon: 'jump', pos: 'b', name: 'Прыжок' },
-    { key: 'shield', bit: BTN.A3, icon: 'shield', pos: 'c', name: 'Щит' },
-    { key: 'super', bit: BTN.A2, icon: 'super', pos: 'd', name: 'Супер', ring: 'sup' },
-    { key: 'ult', bit: BTN.A4, icon: 'ult', pos: 'e', name: 'Ульта', ring: 'ult' },
+  fight: [
+    { key: 'atk', bit: BTN.A1, icon: 'attack', pos: 'atk', name: 'Удар' },
+    { key: 'super', bit: BTN.A2, icon: 'super', pos: 'sup', name: 'Супер', ring: 'sup' },
+    { key: 'jump', bit: BTN.UP, icon: 'jump', pos: 'jmp', name: 'Прыжок' },
+    { key: 'shield', bit: BTN.A3, icon: 'shield', pos: 'blk', name: 'Блок' },
+    { key: 'ult', bit: BTN.A4, icon: 'ult', pos: 'ult', name: 'Ульта', ring: 'ult', fill: true },
   ],
   race: [
     { key: 'gas', bit: BTN.UP, icon: 'gas', pos: 'main', name: 'Газ' },
@@ -119,6 +114,22 @@ function stickBits(x) {
   let b = 0;
   if (x < -0.22) b |= BTN.LEFT;
   if (x > 0.22) b |= BTN.RIGHT;
+  return b;
+}
+
+// Fight pad: 8 directions from where the thumb is relative to the pad's
+// centre. Running sideways never jumps: up needs a clear upward push, so
+// up-right / up-left (45°) jump on the run and anything flatter just runs.
+function padBits(dx, dy, radius) {
+  const len = Math.hypot(dx, dy);
+  if (len < radius * 0.22) return 0;
+  const nx = dx / len;
+  const ny = dy / len;
+  let b = 0;
+  if (nx < -0.38) b |= BTN.LEFT;
+  if (nx > 0.38) b |= BTN.RIGHT;
+  if (ny < -0.6) b |= BTN.UP;
+  if (ny > 0.6) b |= BTN.DOWN;
   return b;
 }
 
@@ -147,8 +158,10 @@ function readStatus(game, snap, selfId) {
     return me ? { nitro: Math.round(me.ni / 5) / 20 } : null;
   }
   const me = snap.ps && snap.ps.find((p) => p.id === selfId);
-  if (!me || me.st === ST.KO) return null;
-  const M = MOVES[me.el] || HERO_MOVES[me.el];
+  const M = me && (MOVES[me.el] || HERO_MOVES[me.el]);
+  if (!M) return null;
+  // Knocked out: keep the icons, grey everything until the next round.
+  if (me.st === ST.KO) return { el: me.el, ko: true, sup: 0, ult: Math.round(((me.u || 0) / ULT_MAX) * 20) / 20 };
   const cd = me.c2 > 0 ? 1 - me.c2 / M.a2.cd : 1;
   const sup = Math.min(cd, me.chi / M.a2.chi, 1);
   return {
@@ -164,18 +177,29 @@ const buzz = (ms = 8) => {
   if (navigator.vibrate) navigator.vibrate(ms);
 };
 
+const PAD_ARROWS = [
+  ['up', BTN.UP],
+  ['left', BTN.LEFT],
+  ['right', BTN.RIGHT],
+  ['down', BTN.DOWN],
+];
+
 export default function TouchControls({ game, snapRef, selfId }) {
-  const buttons = BUTTONS[game] || BUTTONS.duel;
-  const dpad = game !== 'race';
+  const race = game === 'race';
+  const buttons = race ? BUTTONS.race : BUTTONS.fight;
   const bitOf = useRef(new Map());
-  bitOf.current = new Map([...(dpad ? DPAD : []), ...buttons].map((b) => [b.key, b.bit]));
+  bitOf.current = new Map(buttons.map((b) => [b.key, b.bit]));
   const pressed = useRef(new Map()); // pointerId -> button key
-  const stick = useRef({ id: null, cx: 0, cy: 0, x: 0, y: 0, r: 40 });
+  const stick = useRef({ id: null, cx: 0, cy: 0, x: 0, y: 0, r: 40 }); // race joystick
+  const pad = useRef({ id: null, bits: 0 }); // fight pad
   const [down, setDown] = useState(() => new Set());
+  const [padOn, setPadOn] = useState(0);
   const [status, setStatus] = useState(null);
   const zone = useRef(null);
   const base = useRef(null);
   const knob = useRef(null);
+  const padRing = useRef(null);
+  const padKnob = useRef(null);
 
   useEffect(() => () => setTouchBits(0), []);
 
@@ -199,7 +223,7 @@ export default function TouchControls({ game, snapRef, selfId }) {
 
   const sync = () => {
     const s = stick.current;
-    let bits = s.id != null ? stickBits(s.x) : 0;
+    let bits = race ? (s.id != null ? stickBits(s.x) : 0) : pad.current.bits;
     const keys = new Set();
     for (const k of pressed.current.values()) {
       if (!k) continue;
@@ -218,7 +242,7 @@ export default function TouchControls({ game, snapRef, selfId }) {
     }
   };
 
-  // ---------- joystick ----------
+  // ---------- race joystick (floating) ----------
   const drawStick = () => {
     const s = stick.current;
     const b = base.current;
@@ -286,7 +310,53 @@ export default function TouchControls({ game, snapRef, selfId }) {
   };
   stickEvents.onPointerCancel = stickEvents.onPointerUp;
 
-  // ---------- buttons (d-pad and right cluster alike) ----------
+  // ---------- fight pad (fixed, 8 directions) ----------
+  const movePad = (e) => {
+    const ring = padRing.current;
+    if (!ring) return;
+    const r = ring.getBoundingClientRect();
+    const R = r.width / 2;
+    const dx = e.clientX - (r.left + R);
+    const dy = e.clientY - (r.top + R);
+    const bits = padBits(dx, dy, R);
+    // The knob follows the thumb, held inside the ring.
+    const len = Math.hypot(dx, dy);
+    const max = R * 0.55;
+    const k = len > max ? max / len : 1;
+    if (padKnob.current) padKnob.current.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    if (bits !== pad.current.bits) {
+      if (bits & ~pad.current.bits) buzz(6);
+      pad.current.bits = bits;
+      setPadOn(bits);
+      sync();
+    }
+  };
+  const padEvents = {
+    onPointerDown: (e) => {
+      if (pad.current.id != null) return;
+      e.preventDefault();
+      capture(e);
+      pad.current.id = e.pointerId;
+      if (padRing.current) padRing.current.classList.add('active');
+      movePad(e);
+    },
+    onPointerMove: (e) => {
+      if (e.pointerId === pad.current.id) movePad(e);
+    },
+    onPointerUp: (e) => {
+      if (e.pointerId !== pad.current.id) return;
+      pad.current.id = null;
+      pad.current.bits = 0;
+      setPadOn(0);
+      if (padRing.current) padRing.current.classList.remove('active');
+      if (padKnob.current) padKnob.current.style.transform = '';
+      sync();
+    },
+    onContextMenu: (e) => e.preventDefault(),
+  };
+  padEvents.onPointerCancel = padEvents.onPointerUp;
+
+  // ---------- buttons ----------
   const btnEvents = {
     onPointerDown: (e) => {
       const k = buttonAt(e.currentTarget, e.clientX, e.clientY);
@@ -317,6 +387,7 @@ export default function TouchControls({ game, snapRef, selfId }) {
   const btn = (b) => {
     const cls = ['touch-btn', `tb-${b.pos}`, `tb-${b.key}`];
     if (down.has(b.key)) cls.push('on');
+    if (st.ko) cls.push('dim');
     let frac = null;
     let style;
     if (b.key === 'atk') {
@@ -331,28 +402,34 @@ export default function TouchControls({ game, snapRef, selfId }) {
     }
     return (
       <span key={b.key} data-tk={b.key} className={cls.join(' ')} style={style} aria-label={b.name}>
+        {b.fill && (
+          <span className="tb-fill" aria-hidden="true">
+            <span style={{ height: `${Math.round((frac ?? 0) * 100)}%` }} />
+          </span>
+        )}
         <Icon name={b.icon === 'attack' ? st.el || 'orb' : b.icon} />
         {frac != null && <Ring frac={frac} />}
       </span>
     );
   };
 
-  const arrow = (b) => (
-    <span key={b.key} data-tk={b.key} className={`touch-btn dpad-btn dp-${b.pos}${down.has(b.key) ? ' on' : ''}`} aria-label={b.name}>
-      <Icon name={b.icon} />
-    </span>
-  );
-
   return (
-    <div className={`touch touch-${game}`} aria-hidden="true">
-      {dpad ? (
-        <div className="touch-cluster touch-dpad" {...btnEvents}>
-          {DPAD.map(arrow)}
-        </div>
-      ) : (
+    <div className={`touch ${race ? 'touch-race' : 'touch-fight'}`} aria-hidden="true">
+      {race ? (
         <div ref={zone} className="touch-stick-zone" {...stickEvents}>
           <div ref={base} className="stick-base">
             <div ref={knob} className="stick-knob" />
+          </div>
+        </div>
+      ) : (
+        <div className="touch-pad-zone" {...padEvents}>
+          <div ref={padRing} className="pad">
+            {PAD_ARROWS.map(([dir, bit]) => (
+              <span key={dir} className={`pad-arrow pad-${dir}${padOn & bit ? ' on' : ''}`}>
+                <Icon name={dir} />
+              </span>
+            ))}
+            <div ref={padKnob} className="pad-knob" />
           </div>
         </div>
       )}

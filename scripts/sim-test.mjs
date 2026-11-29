@@ -298,7 +298,7 @@ const press = (bit) => (i) => ({ a: { held: 0, pressed: i === 0 ? bit : 0 } });
   const s = heroesAt([['assassin', 100, 1], ['mage', 112, 1]]);
   run(s, press(BTN.A1), 2);
   const dealt = 100 - s.players[1].hp;
-  assert.ok(dealt >= 15, `backstab did not crit: ${dealt}`);
+  assert.ok(dealt >= 12, `backstab did not crit: ${dealt}`);
 }
 {
   // Shadow step lands behind the target.
@@ -322,7 +322,7 @@ for (const cls of CLASS_IDS) {
     assert.ok(b.hp < 95 && a.rage > 0, `rage did not go off: ${b.hp}`);
   } else if (cls === 'assassin') {
     // Invisible, then a normal stab that crits for 2.5x.
-    assert.ok(b.hp <= 80, `shadow dance stab did not crit: ${b.hp}`);
+    assert.ok(b.hp <= 86, `shadow dance stab did not crit: ${b.hp}`);
     continue;
   } else assert.ok(b.hp <= 88, `${cls} ultimate did too little: ${b.hp}`);
   assert.ok(a.ult < 10, `${cls} ultimate recharged its own meter: ${a.ult}`);

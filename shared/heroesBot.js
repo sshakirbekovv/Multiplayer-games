@@ -75,7 +75,8 @@ export class HeroBot {
       const rel = me.x - p.x;
       return Math.sign(p.vx) === Math.sign(rel) && Math.abs(rel) < 80 && Math.abs(p.y - (me.y - 8)) < 12;
     });
-    if (danger && this.rand() < 0.75) {
+    // Arrows are fast: like a person, the bot often reacts too late.
+    if (danger && this.rand() < (danger.k === 'arrow' ? 0.45 : 0.75)) {
       if (me.chi > 20 && this.rand() < 0.5) held |= BTN.A3;
       else if (me.onGround && this.jumpCooldown <= 0) {
         pressed |= BTN.UP;

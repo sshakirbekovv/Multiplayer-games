@@ -32,28 +32,28 @@ import {
 export const CLASS_IDS = ['warrior', 'mage', 'archer', 'assassin'];
 // Movement stats (read by stepMovement) plus defence.
 export const CLASSES = {
-  warrior: { name: 'Воин', speed: 92, jump: 292, airJumps: 0, armor: 0.88, kb: 0.6, regen: 20 },
-  mage: { name: 'Маг', speed: 96, jump: 296, airJumps: 0, armor: 1.05, kb: 1, regen: 27 },
-  archer: { name: 'Лучник', speed: 110, jump: 302, airJumps: 1, armor: 1, kb: 1, regen: 22 },
-  assassin: { name: 'Ассасин', speed: 116, jump: 306, airJumps: 0, armor: 1.05, kb: 1.1, regen: 24 },
+  warrior: { name: 'Воин', speed: 92, jump: 292, airJumps: 0, armor: 0.88, kb: 0.6, regen: 18 },
+  mage: { name: 'Маг', speed: 96, jump: 296, airJumps: 0, armor: 1.05, kb: 1, regen: 24 },
+  archer: { name: 'Лучник', speed: 110, jump: 302, airJumps: 1, armor: 0.92, kb: 1, regen: 20 },
+  assassin: { name: 'Ассасин', speed: 116, jump: 306, airJumps: 0, armor: 1.05, kb: 1.1, regen: 21 },
 };
 
 // `chi` is the energy cost; the lobby and the touch buttons read these.
 export const HERO_MOVES = {
   warrior: {
-    a1: { cd: 0.46, chi: 10, name: 'Удар мечом (бьёт всех перед собой)' },
+    a1: { cd: 0.46, chi: 13, name: 'Удар мечом (бьёт всех перед собой)' },
     a2: { cd: 2.2, chi: 30, name: 'Рывок щитом (оглушает)' },
   },
   mage: {
-    a1: { cd: 0.4, chi: 12, name: 'Огненный шар' },
+    a1: { cd: 0.4, chi: 14, name: 'Огненный шар' },
     a2: { cd: 2.4, chi: 34, name: 'Цепная молния (перескакивает)' },
   },
   archer: {
-    a1: { cd: 0.34, chi: 9, name: 'Стрела' },
-    a2: { cd: 1.6, chi: 26, name: 'Залп из трёх стрел' },
+    a1: { cd: 0.46, chi: 10, name: 'Стрела' },
+    a2: { cd: 2.0, chi: 28, name: 'Залп из трёх стрел' },
   },
   assassin: {
-    a1: { cd: 0.24, chi: 8, name: 'Удар кинжалами' },
+    a1: { cd: 0.24, chi: 11, name: 'Удар кинжалами' },
     a2: { cd: 2.6, chi: 32, name: 'Теневой шаг (за спину врагу)' },
   },
 };
@@ -61,7 +61,7 @@ export const HERO_MOVES = {
 export const HERO_PASSIVES = {
   warrior: { name: 'Тяжёлая броня', desc: 'на 12% меньше урона и почти не отлетает от ударов' },
   mage: { name: 'Чародейство', desc: 'каждый третий огненный шар — большой и взрывается, задевая всех рядом' },
-  archer: { name: 'Меткость', desc: 'стрелы издалека бьют на 50% сильнее; двойной прыжок' },
+  archer: { name: 'Меткость', desc: 'стрелы издалека бьют на 35% сильнее; двойной прыжок' },
   assassin: { name: 'Тень', desc: 'уворачивается от каждого пятого удара; удар в спину всегда крит ×2, иначе шанс 30%' },
 };
 
@@ -77,9 +77,10 @@ export const HERO_PROJ_KINDS = ['bolt', 'bigbolt', 'arrow'];
 const HPROJ = {
   bolt: { w: 7, h: 7, speed: 215, life: 1.4, dmg: 7, kb: 140, lift: 60 },
   bigbolt: { w: 11, h: 11, speed: 185, life: 1.6, dmg: 12, kb: 210, lift: 130, blast: 26 },
-  arrow: { w: 10, h: 5, speed: 340, life: 1.3, dmg: 9, kb: 120, lift: 40, grav: 90 },
+  arrow: { w: 10, h: 5, speed: 340, life: 1.3, dmg: 8, kb: 120, lift: 40, grav: 90 },
 };
 const ARROW_FAR = 95; // archer: farther than this counts as a long shot
+const FAR_BONUS = 1.35;
 export const LIGHTNING_RANGE = 130;
 
 const RAGE_TIME = 5;
@@ -261,7 +262,7 @@ function spawnProj(s, p, kind, angle = 0, multi = false) {
 
 function doAttack(s, p) {
   if (p.el === 'warrior') swing(s, p, 26, 20, 10, 140, 90, false);
-  else if (p.el === 'assassin') swing(s, p, 21, 16, 8, 100, 50, true);
+  else if (p.el === 'assassin') swing(s, p, 21, 16, 6, 100, 50, true);
   else if (p.el === 'mage') {
     p.casts += 1;
     spawnProj(s, p, p.casts % 3 === 0 ? 'bigbolt' : 'bolt');
@@ -440,10 +441,10 @@ function stepProjectiles(s, dt) {
       if (t.id === pr.owner || t.ko) continue;
       if (!overlap(pr.x, pr.y, d.w, d.h, t.x, t.y - PH / 2, PW, PH)) continue;
       const by = s.players.find((q) => q.id === pr.owner);
-      let dmg = d.dmg;
+      let dmg = pr.multi ? d.dmg * 0.65 : d.dmg; // volley arrows are lighter
       let crit = false;
       if (pr.k === 'arrow' && Math.abs(t.x - pr.ox) > ARROW_FAR) {
-        dmg *= 1.5;
+        dmg *= FAR_BONUS;
         crit = true;
       }
       const dir = Math.sign(pr.vx) || (t.x > pr.x ? 1 : -1);

@@ -826,47 +826,89 @@ b {
 .touch-right {
   right: calc(12px + env(safe-area-inset-right, 0px));
 }
-/* Duel d-pad (left thumb): wide left / right, smaller up / down. */
-.touch-dpad {
-  left: calc(14px + env(safe-area-inset-left, 0px));
-  width: calc(156 * var(--u));
-  height: calc(156 * var(--u));
+/* Fights, left thumb: a fixed round pad with arrows, 8 directions. The zone
+   around it is a bit bigger so a thumb that lands near the ring still counts. */
+.touch-pad-zone {
+  position: absolute;
+  left: calc(4px + env(safe-area-inset-left, 0px));
+  bottom: env(safe-area-inset-bottom, 0px);
+  width: calc(200 * var(--u));
+  height: calc(200 * var(--u));
+  pointer-events: auto;
+  touch-action: none;
 }
-.touch-btn.dpad-btn {
-  border-radius: 16px;
+.pad {
+  position: absolute;
+  left: calc(24 * var(--u));
+  bottom: calc(22 * var(--u));
+  width: calc(154 * var(--u));
+  height: calc(154 * var(--u));
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(20, 16, 42, 0.22) 0 56%, rgba(20, 16, 42, 0.48) 57%);
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25);
+  pointer-events: none;
 }
-.dpad-btn .tb-icon {
-  width: 42%;
-  height: 42%;
+.pad.active {
+  border-color: rgba(255, 240, 200, 0.7);
 }
-.dp-l,
-.dp-r {
-  bottom: calc(48 * var(--u));
-  width: calc(70 * var(--u));
-  height: calc(60 * var(--u));
+.pad-arrow {
+  position: absolute;
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  display: grid;
+  place-items: center;
+  color: rgba(244, 234, 215, 0.72);
+  transition: color 60ms;
 }
-.dp-l {
-  left: 0;
+.pad-arrow .tb-icon {
+  width: 100%;
+  height: 100%;
 }
-.dp-r {
-  left: calc(86 * var(--u));
+.pad-arrow.on {
+  color: #ffe08a;
 }
-.dp-u,
-.dp-d {
-  left: calc(48 * var(--u));
-  width: calc(60 * var(--u));
+.pad-up {
+  left: 50%;
+  top: calc(6 * var(--u));
+  transform: translateX(-50%);
 }
-.dp-u {
-  bottom: calc(114 * var(--u));
-  height: calc(42 * var(--u));
+.pad-down {
+  left: 50%;
+  bottom: calc(6 * var(--u));
+  transform: translateX(-50%);
 }
-.dp-d {
-  bottom: 0;
-  height: calc(40 * var(--u));
+.pad-left {
+  top: 50%;
+  left: calc(6 * var(--u));
+  transform: translateY(-50%);
 }
-.touch-duel .touch-right {
-  width: calc(212 * var(--u));
-  height: calc(178 * var(--u));
+.pad-right {
+  top: 50%;
+  right: calc(6 * var(--u));
+  transform: translateY(-50%);
+}
+.pad-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(64 * var(--u));
+  height: calc(64 * var(--u));
+  margin-left: calc(-32 * var(--u));
+  margin-top: calc(-32 * var(--u));
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: rgba(244, 234, 215, 0.3);
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+}
+.pad.active .pad-knob {
+  background: rgba(255, 224, 138, 0.5);
+}
+.touch-fight .touch-right {
+  width: calc(256 * var(--u));
+  height: calc(190 * var(--u));
 }
 .touch-race .touch-right {
   width: calc(188 * var(--u));
@@ -878,14 +920,15 @@ b {
   place-items: center;
   box-sizing: border-box;
   color: rgba(244, 234, 215, 0.95);
-  background: rgba(20, 16, 42, 0.36);
-  border: 2px solid rgba(255, 255, 255, 0.32);
+  background: rgba(20, 16, 42, 0.42);
+  border: 2px solid rgba(255, 255, 255, 0.4);
   border-radius: 50%;
   box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25);
   pointer-events: none; /* the cluster handles touches, so a thumb can slide */
   transition: transform 60ms, background-color 60ms, opacity 150ms;
 }
 .tb-icon {
+  position: relative; /* above the ultimate's fill */
   width: 48%;
   height: 48%;
   filter: drop-shadow(0 1px 0 #0c0a1a);
@@ -901,6 +944,22 @@ b {
 }
 .touch-btn.charging .tb-icon {
   opacity: 0.45;
+}
+/* The ultimate fills up from the bottom like a potion as it charges. */
+.tb-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.tb-fill > span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(to top, rgba(255, 178, 60, 0.6), rgba(255, 224, 138, 0.35));
+  transition: height 150ms linear;
 }
 /* Charge ring: super cooldown, ultimate meter, nitro */
 .tb-ring {
@@ -937,51 +996,53 @@ b {
   animation: tb-glow 0.9s ease-in-out infinite;
 }
 .tb-super.ready {
-  border-color: rgba(255, 255, 255, 0.75);
+  border-color: rgba(255, 255, 255, 0.8);
 }
 @keyframes tb-glow {
   50% {
     box-shadow: 0 0 0 5px rgba(255, 210, 94, 0.35), inset 0 -3px 0 rgba(0, 0, 0, 0.25);
   }
 }
-/* Duel slots, measured from the cluster's bottom-right corner */
-.tb-main {
-  right: 0;
-  bottom: 0;
-  width: calc(84 * var(--u));
-  height: calc(84 * var(--u));
-}
+/* Fight buttons, from the cluster's bottom-right corner: big attack in the
+   corner, big super beside it, jump above attack, block between them, the
+   ultimate apart so it isn't pressed by accident. */
 .tb-atk {
-  background: rgba(255, 122, 47, 0.32);
-  background: color-mix(in srgb, var(--tint, #ff7a2f) 34%, transparent);
-  border-color: rgba(255, 255, 255, 0.42);
+  right: calc(8 * var(--u));
+  bottom: calc(6 * var(--u));
+  width: calc(96 * var(--u));
+  height: calc(96 * var(--u));
+  background: rgba(255, 122, 47, 0.34);
+  background: color-mix(in srgb, var(--tint, #ff7a2f) 36%, transparent);
+  border-color: rgba(255, 255, 255, 0.5);
 }
-.tb-b {
-  right: calc(109 * var(--u));
-  bottom: calc(3 * var(--u));
+.tb-sup {
+  right: calc(112 * var(--u));
+  bottom: calc(4 * var(--u));
+  width: calc(80 * var(--u));
+  height: calc(80 * var(--u));
+}
+.tb-jmp {
+  right: calc(16 * var(--u));
+  bottom: calc(112 * var(--u));
+  width: calc(72 * var(--u));
+  height: calc(72 * var(--u));
+}
+.tb-blk {
+  right: calc(107 * var(--u));
+  bottom: calc(97 * var(--u));
   width: calc(62 * var(--u));
   height: calc(62 * var(--u));
 }
-.tb-c {
-  right: calc(83 * var(--u));
-  bottom: calc(83 * var(--u));
-  width: calc(54 * var(--u));
-  height: calc(54 * var(--u));
-}
-.tb-d {
-  right: calc(5 * var(--u));
-  bottom: calc(109 * var(--u));
-  width: calc(62 * var(--u));
-  height: calc(62 * var(--u));
-}
-.tb-e {
-  right: calc(150 * var(--u));
-  bottom: calc(86 * var(--u));
-  width: calc(60 * var(--u));
-  height: calc(60 * var(--u));
+.tb-ult {
+  right: calc(186 * var(--u));
+  bottom: calc(88 * var(--u));
+  width: calc(64 * var(--u));
+  height: calc(64 * var(--u));
 }
 /* Race: gas in the corner, brake to its left, nitro above */
 .touch-race .tb-main {
+  right: 0;
+  bottom: 0;
   width: calc(92 * var(--u));
   height: calc(92 * var(--u));
   background: rgba(107, 227, 143, 0.28);
@@ -1110,7 +1171,11 @@ button.fs-prompt {
   border: 2px solid var(--line);
 }
 @media (orientation: portrait) {
-  /* Portrait still works: the game sits on top, the controls below it. */
+  /* Portrait still works: the game sits on top, the controls below it,
+     sized by the screen width so pad and buttons don't overlap. */
+  .touch-mode {
+    --u: clamp(0.62px, 0.2vw, 0.95px);
+  }
   .touch-mode .game-canvas {
     height: 62%;
   }
