@@ -86,7 +86,11 @@ export default function TouchControls({ game }) {
       const k = buttonAt(root.current, e.clientX, e.clientY);
       if (!k) return;
       e.preventDefault();
-      e.currentTarget.setPointerCapture?.(e.pointerId);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId); // keep getting moves while sliding
+      } catch {
+        /* pointer already gone */
+      }
       active.current.set(e.pointerId, k);
       buzz();
       sync();
