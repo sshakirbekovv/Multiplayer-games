@@ -35,10 +35,24 @@ const LAYOUTS = {
   },
 };
 
-function buttonAt(x, y) {
-  const el = typeof document !== 'undefined' ? document.elementFromPoint(x, y) : null;
-  const b = el && el.closest ? el.closest('[data-tk]') : null;
-  return b ? b.dataset.tk : null;
+// Which button is under the finger. Buttons ignore pointer events (the
+// cluster tracks fingers so they can slide), so hit-test by their boxes;
+// a few pixels of slack make the small buttons easier to hit.
+function buttonAt(root, x, y) {
+  if (!root) return null;
+  let best = null;
+  let bestD = Infinity;
+  for (const el of root.querySelectorAll('[data-tk]')) {
+    const r = el.getBoundingClientRect();
+    const pad = 6;
+    if (x < r.left - pad || x > r.right + pad || y < r.top - pad || y > r.bottom + pad) continue;
+    const d = Math.hypot(x - (r.left + r.right) / 2, y - (r.top + r.bottom) / 2);
+    if (d < bestD) {
+      bestD = d;
+      best = el.dataset.tk;
+    }
+  }
+  return best;
 }
 
 export default function TouchControls({ game }) {
@@ -46,6 +60,7 @@ export default function TouchControls({ game }) {
   const all = useRef(new Map()); // key -> bit
   const active = useRef(new Map()); // pointerId -> key
   const [down, setDown] = useState(() => new Set());
+  const root = useRef(null);
 
   all.current = new Map([...L.left.map((b) => [`l-${b.pos}`, b.bit]), ...L.right.map((b) => [`r-${b.pos}`, b.bit])]);
 
@@ -68,7 +83,7 @@ export default function TouchControls({ game }) {
 
   const pad = {
     onPointerDown: (e) => {
-      const k = buttonAt(e.clientX, e.clientY);
+      const k = buttonAt(root.current, e.clientX, e.clientY);
       if (!k) return;
       e.preventDefault();
       e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -78,7 +93,7 @@ export default function TouchControls({ game }) {
     },
     onPointerMove: (e) => {
       if (!active.current.has(e.pointerId)) return;
-      const k = buttonAt(e.clientX, e.clientY);
+      const k = buttonAt(root.current, e.clientX, e.clientY);
       if (k === active.current.get(e.pointerId)) return;
       active.current.set(e.pointerId, k);
       if (k) buzz();
@@ -105,7 +120,7 @@ export default function TouchControls({ game }) {
   };
 
   return (
-    <div className={`touch touch-${game}`} aria-hidden="true">
+    <div ref={root} className={`touch touch-${game}`} aria-hidden="true">
       <div className="touch-cluster touch-left" {...pad}>
         {L.left.map(btn('l'))}
       </div>
